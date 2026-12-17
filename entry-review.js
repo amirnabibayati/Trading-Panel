@@ -15,10 +15,23 @@
  <label id="reviewBriefRow"><input type="checkbox" id="reviewBrief"> استفاده از خلاصه اخبار روز در Codex</label>
  <small id="reviewUsage"></small></div></article>
  <article><h3>تنظیمات موتور پایتون</h3>
+ <label>روش تحلیل<select id="reviewAdaptive"><option value="yes">وزن‌دهی بر اساس وضعیت بازار</option><option value="no">هم‌جهتی کلاسیک</option></select></label>
+ <div id="regimeSettings">
+ <label>حداقل امتیاز از ۱۰۰<input id="reviewThreshold" type="number" min="1" max="100" step="1" value="40"></label>
+ <small>امتیاز، احتمال موفقیت نیست. در فشردگی یا وضعیت نامشخص، پیشنهاد ورود غیرفعال است.</small>
+ <details><summary>وزن الگوریتم‌ها در هر وضعیت</summary>
+ <small>صفر یعنی خاموش. وزن‌ها به نسبت مجموع محاسبه می‌شوند. صفر کردن تمام عوامل، سیگنال آن وضعیت را غیرفعال می‌کند.</small>
+ <select id="regimeProfile"><option value="trend">رونددار</option><option value="range">رنج</option><option value="breakout">شکست محدوده</option><option value="reversal">احتمال برگشت</option></select>
+ ${['trend','range','breakout','reversal'].map((key,i)=>'<div id="weights'+key+'" class="grid" '+(i?'hidden':'')+'>'+['ساختار قیمت','کانال قیمت','مومنتوم','واگرایی RSI','بازگشت از مرز','EMA','شکست'].map((title,j)=>'<label>'+title+'<input id="algo'+key+j+'" type="number" min="0" max="100" step="1"></label>').join('')+'</div>').join('')}
+ </details>
+ <details><summary>وزن نسبی تایم‌فریم‌ها</summary>
+ <small>نصف امتیاز از تایم‌فریم اصلی و نصف دیگر از میانگین وزنی همه تایم‌فریم‌های فعال است.</small>
+ <div class="grid">${frames.map(k=>'<label>'+k+'<input id="weight'+k+'" type="number" min="1" max="100" step="1"></label>').join('')}</div></details>
+ </div>
  <label>تایم‌فریم اصلی<select id="reviewBase"><option>M1</option><option>M3</option><option selected>M5</option></select></label>
  <div dir="ltr" id="reviewFrames">${frames.map(k=>'<label><input type="checkbox" id="frame'+k+'"> '+k+'</label>').join('')}</div>
  <div dir="ltr" style="text-align:center">M1 · M3 · M5　|　M15 · M30　|　H1 · H4</div>
- <small>هر گروه یک رأی دارد. اختلاف در یک گروه به معنی نیاز به بررسی است.</small>
+ <small id="classicHelp">هر گروه یک رأی دارد. اختلاف در یک گروه به معنی نیاز به بررسی است.</small>
  <div class="grid">${Object.entries(params).map(([k,[name,min,max,step=1]])=>'<label>'+name+'<input type="number" id="param'+k+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>').join('')}</div>
  <small>صفر برای سقف اسپرد یا حداقل پاداش به ریسک، هشدار همان معیار را خاموش می‌کند.</small>
  <label><input id="reviewATR" type="checkbox"> هشدار فاصله استاپ کمتر از آستانه ATR</label>
@@ -33,7 +46,10 @@
  <small id="reviewLeft"></small></dialog>`)
  const dialog=$('entryReview'),body=$('reviewBody'),message=$('reviewMessage'),explain=$('reviewExplain')
  let cfg,result,account,working=false,timer,cycle=0
+ const regimes={trend:['رونددار','Trend'],range:['رنج','Range'],breakout:['شکست محدوده','Breakout'],squeeze:['فشردگی','Squeeze'],reversal:['احتمال برگشت','Potential reversal'],uncertain:['نامشخص','Unclear']}
+ const factors={structure:['ساختار','Structure'],channel:['کانال','Channel'],divergence:['واگرایی','Divergence'],momentum:['مومنتوم','Momentum'],rejection:['بازگشت از مرز','Rejection'],ema:['EMA','EMA'],breakout:['شکست','Breakout']}
  const warnings={
+ uncertain:['امتیاز یا شواهد کافی نیست','Insufficient evidence or score'],contrary:['امتیاز در جهت مخالف است','Score favors the other side'],
  ollama:['اولاما یا مدل محلی در دسترس نیست','Ollama or local model unavailable'],
  cap:['عبور از سقف ریسک حساب','Account risk cap exceeded'],budget:['عبور از بودجه ورود','Entry risk budget exceeded'],
  wide:['اسپرد بیشتر از سقف بررسی است','Spread above threshold'],reward:['پاداش به ریسک حداقل یک هدف پایین است','A reward/risk ratio is below the minimum'],
@@ -44,6 +60,12 @@
  failed:['بررسی انجام نشد. اتصال و داده‌ها را بررسی کنید.','Review failed. Check connection and data.'],limit:['سقف روزانه پر شده','Daily limit reached'],expired:['بررسی منقضی شد','Review expired']}
  function settings(s){
   cfg=s
+  $('reviewAdaptive').value=s.adaptive?'yes':'no'
+  $('regimeSettings').hidden=!s.adaptive
+  $('classicHelp').hidden=s.adaptive
+  $('reviewThreshold').value=s.threshold
+  for(const [key,row] of Object.entries(s.profiles))row.forEach((value,i)=>$('algo'+key+i).value=value)
+  for(const name of frames)$('weight'+name).value=s.frameWeights[name]
   $('reviewSignal').value=s.signal
   if(!s.enabled||s.signal==='off')neutral()
   if(!s.enabled&&dialog.open)dialog.close()
@@ -97,6 +119,9 @@
    settings(await api(save?'reviewSave':'reviewSettings',{signal:$('reviewSignal').value,provider:$('reviewProvider').value,enabled:$('reviewEnabled').checked,maxCalls:Number($('reviewMax').value),
     detail:$('reviewDetail').value,validity:Number($('reviewValidity').value),newsMinutes:Number($('reviewMinutes').value),
     useBrief:$('reviewBrief').checked,checkATR:$('reviewATR').checked,
+    profiles:Object.fromEntries(['trend','range','breakout','reversal'].map(key=>[key,Array.from({length:7},(_,i)=>v('algo'+key+i))])),
+    adaptive:$('reviewAdaptive').value==='yes',threshold:v('reviewThreshold'),
+    frameWeights:Object.fromEntries(frames.map(k=>[k,v('weight'+k)])),
     base:$('reviewBase').value,frames:frames.filter(name=>$('frame'+name).checked),
     ...Object.fromEntries(Object.keys(params).map(k=>[k,v('param'+k)]))}))
    if(save)$('aiSaveStatus').textContent=tr('تنظیمات ذخیره شد ✓','Settings saved ✓')
@@ -105,6 +130,9 @@
  }
  window.saveEntryReview=()=>config(true)
  inputs.forEach(el=>el.onchange=window.saveEntryReview)
+ $('regimeProfile').onchange=()=>{
+  for(const key of ['trend','range','breakout','reversal'])$('weights'+key).hidden=key!==$('regimeProfile').value
+ }
  function line(text,tag='div'){
   const el=document.createElement(tag);el.textContent=text;body.append(el)
  }
@@ -120,8 +148,17 @@
  function paint(r){
   result=r;body.replaceChildren();body.classList.remove('outdated')
   body.dataset.gold={risk:'down',aligned:'up',check:'neutral'}[r.state]
-  const label={risk:tr('ریسک یا تعارض','Risk or conflict'),aligned:tr('هم‌راستایی روندها','Trends aligned'),check:tr('نیاز به بررسی','Review needed')}
+  const label={risk:tr('ریسک یا تعارض','Risk or conflict'),aligned:tr('تأیید شرایط','Checks passed'),check:tr('نیاز به بررسی','Review needed')}
   line((r.d===1?tr('خرید','Buy'):tr('فروش','Sell'))+' · '+label[r.state],'b')
+  if(r.market){
+   const m=r.market,base=r.frames[r.base].market
+   line(tr(...regimes[m.regime])+' · '+tr('امتیاز جهت‌دار ','Directional score ')+(m.score>0?'+':'')+m.score+' / 100')
+   if(r.detail!=='short'){
+    line('ADX '+m.adx+' · ER '+m.efficiency+' · ATR %ile '+m.atrRank,'bdi')
+    line(tr('سهم هر عامل در ','Contributions on ')+r.base+' · '+Object.entries(base.points).map(([k,p])=>tr(...factors[k])+' '+p).join(' | '))
+    line(Object.entries(r.frames).map(([k,t])=>k+' '+t.market.score).join(' · '),'bdi')
+   }
+  }
   line(r.symbol+'  ·  '+r.price+'  ·  '+tr('اسپرد ','Spread ')+r.spread)
   if(r.detail!=='short'){
   const trends=Object.entries(r.frames).map(([k,t])=>k+' '+(t.direction===1?'↑':t.direction===-1?'↓':'→')).join('   ')
@@ -154,7 +191,7 @@
    const {legs,lot}=estimate()
    let s=direction?await api('reviewStart',{legs,lot,d:direction,guard:$('guard').checked,cap:v('cap'),limit:$('mode').selectedIndex?v('size'):null}):await api('reviewExplain',{id:result.id})
    while(s.busy){
-    await new Promise(resolve=>setTimeout(resolve,700))
+    await new Promise(resolve=>setTimeout(resolve,200))
     if(serial!==cycle||!dialog.open||account!==feed?.binding)return
     s=await api('reviewPoll')
    }
@@ -175,10 +212,11 @@
  function neutral(){
   signal=null;generation++;next=0
   delete button.dataset.side
+  button.textContent=tr('دستیار ترید','Trade Assistant')
   button.title=tr('بدون پیشنهاد','No suggestion')
  }
  function allowed(){
-  return cfg?.enabled&&cfg.signal!=='off'&&connected&&feed?.binding&&
+  return !document.hidden&&cfg?.enabled&&cfg.signal!=='off'&&connected&&feed?.binding&&
    feed.mode===selectedMode&&!dialog.open&&!button.hidden
  }
  function currentPlan(){
@@ -189,35 +227,39 @@
   if(!allowed()){if(signal||inFlight)neutral();return}
   if(signal){
    const price=signal.direction>0?feed.ask:feed.bid
-   if(signal.key!==feed.binding||Date.now()/1000-signal.stamp>20||
+   if(!feed.enabled||signal.key!==feed.binding||Date.now()/1000-signal.stamp>20||
+      ($('guard').checked&&feed.risk+signal.risk>v('cap'))||
       Math.abs(price-signal.price)>Math.max(.01,signal.atr*.5)||feed.risk==null||
       (cfg.maxSpread>0&&feed.spread>cfg.maxSpread))neutral()
   }
-  if(inFlight||Date.now()<next)return
+  if(inFlight||busy||Date.now()<next)return
   const serial=generation,key=feed.binding
   inFlight=true
   try{
    const plan=currentPlan()
    const s=await api('reviewSignal',plan)
    if(serial!==generation||!allowed()||key!==feed.binding)return
-   if(s.busy){next=Date.now()+1500;return}
+   if(s.busy){next=Date.now()+200;return}
+   const delay=s.waitMs||3000
    if(!feed.enabled||!s.direction||Date.now()/1000-s.stamp>20||feed.risk==null||
+      (plan.guard&&feed.risk+s.risk>plan.cap)||
       Math.abs((s.direction>0?feed.ask:feed.bid)-s.price)>Math.max(.01,s.atr*.5)||
       (cfg.maxSpread>0&&feed.spread>cfg.maxSpread)){
-    neutral();next=Date.now()+4000
+    neutral();next=Date.now()+delay
     if(s.reason)button.title=tr(...(warnings[s.reason]||[tr('بدون تأیید','No confirmation'),'No confirmation']))
     return
    }
    signal={...s,key}
    button.dataset.side=s.direction===1?'buy':'sell'
    button.title=s.direction===1?tr('هم‌راستایی برای خرید','Buy alignment'):tr('هم‌راستایی برای فروش','Sell alignment')
-   next=Date.now()+4000
+   button.textContent=tr('دستیار ترید','Trade Assistant')+' · '+(s.direction===1?tr('خرید','Buy'):tr('فروش','Sell'))+(s.market?' · '+Math.abs(s.market.score)+'/100':'')
+   next=Date.now()+delay
   }catch{neutral();next=Date.now()+5000}
   finally{inFlight=false}
  }
  document.addEventListener('change',neutral)
  window.addEventListener('quoteLost',neutral)
  document.addEventListener('visibilitychange',neutral)
- setInterval(refreshSignal,1500)
+ setInterval(refreshSignal,250)
  config(false)
 })()

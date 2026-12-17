@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import argparse,json,time,os
 from learning import collect,status,due
 from news_ai import calendar,now
-from entry_review import assess,review_options
+from entry_review import assess,review_options,FrameCache
 from lab import worker
 from model_package import export_file
 from ml_models import ENGINES
@@ -54,6 +54,7 @@ def observe(mt,symbol,config,folder):
     pool=ThreadPoolExecutor(max_workers=1)
     analysis=ThreadPoolExecutor(max_workers=1)
     training=signal=cache=None
+    frames=FrameCache()
     warning=''
     while True:
         t=time.monotonic()
@@ -80,13 +81,13 @@ def observe(mt,symbol,config,folder):
                     warning=','.join(result['flags']) if result else 'no alignment'
                 except Exception as exc:warning=str(exc)
                 signal=None
-            if result and result['state']=='aligned' and time.time()-result['stamp']<=15:
+            if result and time.time()-result['stamp']<=15:
                 result=dict(result,legs=plan['legs'],lot=plan['lot'])
             else:result=None
             collect(folder,[],(tick.time,tick.bid,tick.ask),result,points=[(tick.time_msc,tick.bid,tick.ask)])
             if not signal and t>=review:
-                signal=analysis.submit(assess,mt,symbol,plan,folder,0,opts,True)
-                review=t+12
+                signal=analysis.submit(assess,mt,symbol,plan,folder,0,opts,True,frames)
+                review=t+3
         if t>=check and not training:
             c=status(folder,'market')
             print('Shadow | closed',c['total'],'open',c['opened'],'status',warning if tick else 'no quote',flush=True)

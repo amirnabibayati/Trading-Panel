@@ -83,6 +83,21 @@ def collect(folder,groups,tick,signal=None,context=None,points=None):
             pnl=round(sum(leg['exit'] for leg in a['legs'])*100*a['lot'],2) if done else None
             if done:paths.finish(db,key,current_ms,cfg)
             put(db,key,start,t if done else None,pnl,a)
+        # Research only: one snapshot per bar, verdict, and side. No rejected
+        # observation can become a simulated trade or enter the training labels.
+        if signal and signal.get('market'):
+            m=signal['market']
+            side=m['direction']
+            verdict=signal['state']
+            key=(signal['symbol'],signal['base'],signal['candle'],side,verdict)
+            db.execute('''CREATE TABLE IF NOT EXISTS regime_log (
+                symbol TEXT,base TEXT,candle INTEGER,side INTEGER,verdict TEXT,
+                data TEXT,PRIMARY KEY(symbol,base,candle,side,verdict))''')
+            if not db.execute('SELECT 1 FROM regime_log WHERE symbol=? AND base=? AND candle=? AND side=? AND verdict=?',key).fetchone():
+                info=dict(at=signal['brokerTime'],market=m,flags=signal['flags'],spread=signal['spread'],
+                          factors=signal['frames'][signal['base']]['market'],
+                          scores={k:v['market']['score'] for k,v in signal['frames'].items()})
+                db.execute('INSERT INTO regime_log VALUES(?,?,?,?,?,?)',(*key,json.dumps(info,separators=(',',':'))))
         if signal and signal['state']=='aligned' and 0<=t-signal['brokerTime']<=5:
             key=':'.join(str(signal[k]) for k in ('symbol','base','candle','d'))
             if not db.execute('SELECT 1 FROM samples WHERE id=?',(key,)).fetchone():

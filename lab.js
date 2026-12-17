@@ -5,7 +5,7 @@
  <h3>عملکرد و منابع سیستم</h3>
  <label>حالت عملکرد<select id="labProfile"><option value="eco">سبک</option><option value="balanced" selected>متعادل</option><option value="fast">سریع</option><option value="custom">سفارشی</option></select></label>
  <div class="grid"><label>قیمت خانه (میلی‌ثانیه)<input id="labQuote" type="number" min="100" max="1000" value="200"></label>
- <label>بررسی پایتون (ثانیه)<input id="labSignal" type="number" min="3" max="18" value="12"></label></div>
+ <label>بررسی پایتون (ثانیه)<input id="labSignal" type="number" min="3" max="18" value="3"></label></div>
  <small>زمان‌بندی سفارش و مدیریت حدها مستقل است.</small>
  <button type="button" id="labSave">ذخیره عملکرد</button>
  <p dir="ltr" id="labUsage"></p>
@@ -32,7 +32,7 @@
   $('labDeep').disabled=running||provider.value==='off'
  }
  function change(){
-  const preset={eco:[450,16],balanced:[200,12],fast:[120,5]}[profile.value]
+  const preset={eco:[450,16],balanced:[200,3],fast:[120,3]}[profile.value]
   quote.disabled=signal.disabled=!!preset
   if(preset){quote.value=preset[0];signal.value=preset[1]}
  }

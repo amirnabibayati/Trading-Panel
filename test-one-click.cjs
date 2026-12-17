@@ -4,7 +4,7 @@ let time=5000
 const ctx={last:0,busy:false,connected:true,feed:{enabled:true},performance:{now:()=>time},
  estimate:()=>({lot:.01,risk:12,legs:Array(3).fill({s:4,t:10})}),
  $:()=>({checked:true}),v:()=>1,status(){},command:async(op,args)=>calls.push([op,args])}
-vm.runInNewContext(src.slice(src.indexOf('enter=async function(d)'),src.indexOf('function doTrade')),ctx)
+vm.runInNewContext(src.slice(src.indexOf('enter=async function(d)'),src.indexOf('const tradeNotice=')),ctx)
 ;(async()=>{
  for(const d of [1,-1]){
   const n=calls.length

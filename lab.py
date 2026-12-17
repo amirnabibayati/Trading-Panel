@@ -4,7 +4,7 @@ import ctypes,json,subprocess,sys
 from pathlib import Path
 from news_ai import read,save
 
-PROFILES={'eco':(450,16),'balanced':(200,12),'fast':(120,5)}
+PROFILES={'eco':(450,16),'balanced':(200,3),'fast':(120,3)}
 def profile(data):
     name=data.get('profile','balanced')
     if name=='custom':

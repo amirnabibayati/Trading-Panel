@@ -52,6 +52,8 @@ def local_entry(r,lang):
      'tight':('فاصله یکی از استاپ‌ها کمتر از حد تنظیم‌شده بر مبنای ATR است.','A stop is inside the configured ATR threshold.'),
      'event':('رویداد مهم نزدیک است و نوسان می‌تواند تغییر کند.','A nearby event may change volatility.'),
      'unknown':('تقویم تازه نیست و ریسک خبر نامشخص است.','Event risk is unknown because the calendar is stale.'),
+     'uncertain':('امتیاز جهت‌دار یا شواهد کافی نیست.','Insufficient directional evidence.'),
+     'contrary':('امتیاز در جهت مخالف است.','The directional score opposes this side.'),
      'mixed':('تأیید یکپارچه میان تایم‌فریم‌ها وجود ندارد.','Time frames lack consistent confirmation.'),
      'opposed':('دست‌کم دو گروه روند مخالف جهت انتخابی‌اند.','At least two groups oppose the selected direction.'),
      'trend':('هم‌جهتی میانگین‌ها مبتنی بر کندل‌های گذشته است و ادامه روند را تضمین نمی‌کند.','Moving averages reflect past candles and do not guarantee continuation.'),

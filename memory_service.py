@@ -60,7 +60,7 @@ class Memories:
         if self.observed.get(folder)==r['id']:return
         self.observed[folder]=r['id']
         self.context[folder]=r
-        if virtual and r['state']=='aligned':self.signals[folder]=r
+        if virtual:self.signals[folder]=r
 
     def review(self,folder,result):
         if result.get('result'):

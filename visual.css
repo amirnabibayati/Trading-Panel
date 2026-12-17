@@ -118,3 +118,5 @@ html[lang=en] #reviewFrames label.baseFrame:after{content:"Base"}
 #reviewOpen[data-side=sell]{background:#b12c48;color:white;border-color:#f27083}
 #reviewOpen[data-side=buy]:before{content:'↑ '}
 #reviewOpen[data-side=sell]:before{content:'↓ '}
+#regimeSettings[hidden],#regimeSettings .grid[hidden],#classicHelp[hidden]{display:none!important}
+#regimeSettings summary{cursor:pointer;padding:7px 0}
