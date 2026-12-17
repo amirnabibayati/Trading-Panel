@@ -5,7 +5,7 @@ import subprocess
 with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     page=Path(tmp)/'test.html'
     src=Path('live.js').read_text('utf8')
-    code=src[src.index('const tradeText='):src.index('function tradePath(')]
+    code=src[src.index('const tradeNotice='):src.index('function tradePath(')]
     page.write_text("""<html lang="fa"><meta charset="utf-8"><body>
     <div id="cards"></div><input id="pip" value=".1"><input id="be" value=".5">
     <select id="dist"><option>USD</option><option selected>pip</option></select>
@@ -24,10 +24,16 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         if(v('editSL')!==4||v('editTP')!==10)throw Error('usd')
         request=null
         $('editSL').value=5;await $('applyEdit').onclick()
-        if(request)throw Error('widen')
+        if(request?.sl!==3000-d*5)throw Error('manual widening')
+        await doTrade('123','edit')
+        $('editUnit').selectedIndex=0;$('editUnit').onchange()
         $('editSL').value=3;$('editTP').value=7;$('editTrail').click()
         await $('applyEdit').onclick()
         if(!request.trail||request.sl!==3000-d*3||request.tp!==3000+d*7)throw Error('edit')
+        feed.nativeMode=true;feed.nativeVersion=0;request=null
+        await doTrade('123','be')
+        if(request||!tradeNotice.textContent.includes('ABEngine111'))throw Error('version guard')
+        feed.nativeVersion=111
         await doTrade('123','be')
         if(request.cancel||request.be!==.5)throw Error('arm')
         r.bePending=.5
@@ -39,4 +45,4 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     </script></body></html>""",'utf8')
     result=subprocess.run([r'C:\Program Files\Google\Chrome\Application\chrome.exe','--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+str(Path(tmp)/'profile'),'--dump-dom',page.as_uri()],capture_output=True,timeout=25)
     assert b'<title>PASS_UI</title>' in result.stdout, result.stderr[-400:]
-    print('PASS buy/sell pip conversion, SL protection, edit, BE and cancel')
+    print('PASS buy/sell pip conversion, manual SL widening, edit, BE and cancel')

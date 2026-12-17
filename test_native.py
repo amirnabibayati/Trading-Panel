@@ -33,6 +33,11 @@ with TemporaryDirectory() as tmp:
         fails(lambda:link.request(['ping'],lambda:None))
         assert not (link.folder/'command').exists()
         ready.write_text('7|9999|1')
+        assert link.version()==0
+        (link.folder/'capabilities').write_text('6|111')
+        assert link.version()==0
+        (link.folder/'capabilities').write_text('7|111')
+        assert link.version()==111
         def respond(delay):
             path=link.folder/'command'
             session,stamp,uid,op=path.read_text().split('|')

@@ -63,7 +63,8 @@ function commitPrefs(force=false){
   if(binding!==prefsAccount)return
   try{
    if(force||prefsSaved!==json){
-    await api('preferences',{preferences:data,binding,mode})
+    const saved=await api('preferences',{preferences:data,binding,mode})
+    if(!saved.saved)throw Error('Save failed')
     if(binding===prefsAccount)prefsSaved=json
    }
    if(seq===prefsSeq)note.textContent='تنظیمات ذخیره شد ✓'

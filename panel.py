@@ -143,6 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(json.dumps({'path':'/'+token}).encode())
                 if op=='preferences':
                     preferences.save(e.storage,data['preferences'])
+                    e.check(preferences.load(e.storage)==data['preferences'],'ذخیره تنظیمات تأیید نشد')
                     return self.reply(b'{"saved":true}')
                 if op=='pending':
                     import base64

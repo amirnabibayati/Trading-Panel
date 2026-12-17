@@ -87,6 +87,13 @@ class Link:
         except (OSError,ValueError):pass
         return None
 
+    def version(self):
+        try:
+            session,version=(self.folder/'capabilities').read_text('ascii').strip().split('|')
+            if version=='111' and session==self.heartbeat():return 111
+        except (OSError,ValueError):pass
+        return 0
+
     def sync(self,db,save):
         stream=self.folder/'events'
         if not stream.exists():

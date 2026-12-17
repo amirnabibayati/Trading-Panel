@@ -385,6 +385,9 @@ enter=async function(d){
  last=performance.now()
  await command('entry',{legs,lot,d,release:v('release'),limit:$('mode').selectedIndex?v('size'):null,guard:$('guard').checked,cap:v('cap'),method:$('method').value,gap:v('gap'),step:v('step'),lock:v('lock'),be:v('be'),auto:$('auto').checked,mins:v('mins')})
 }
+const tradeNotice=document.createElement('p')
+tradeNotice.setAttribute('role','status')
+$('cards').before(tradeNotice)
 const tradeText=(fa,en)=>document.documentElement.lang==='en'?en:fa
 const editBox=document.createElement('article')
 editBox.id='positionEdit'
@@ -434,8 +437,8 @@ function startEdit(r){
   }
   if(!$('editSL').reportValidity()||!$('editTP').reportValidity())return
   const sl=fmt(r.entry-d*v('editSL')*scale),tp=v('editTP')?fmt(r.entry+d*v('editTP')*scale):0
-  if(sl<=0||r.currentSL&&d*(sl-r.currentSL)<0||d*(live.current-sl)<=0||(!tp&&r.currentTP)||tp&&d*(tp-live.current)<=0){
-   msg.textContent=t('حدها نامعتبرند یا استاپ عقب می‌رود.','Invalid levels or wider stop.');return
+  if(sl<=0||d*(live.current-sl)<=0||(!tp&&r.currentTP)||tp&&d*(tp-live.current)<=0){
+   msg.textContent=t('حدها نسبت به قیمت فعلی معتبر نیستند.','Invalid levels for the current price.');return
   }
   if(await command('edit',{id:r.id,sl,tp,trail,controlVersion:r.controlVersion||0}))finishEdit()
   else msg.textContent=$('msg').textContent
@@ -446,9 +449,13 @@ function startEdit(r){
 async function doTrade(id,op){
  const r=feed.rows.find(x=>x.id===id&&!x.end)
  if(!r||busy||!connected)return
+ if(feed.nativeMode&&['edit','be'].includes(op)&&feed.nativeVersion!==111){
+  tradeNotice.textContent=tradeText('برای ویرایش و سربه‌سر، اتصال ABEngine111 لازم است.','Edit and BE require ABEngine111.');return
+ }
  if(op==='edit')return startEdit(r)
  if(editing?.id===id)finishEdit()
- await command(op,{id,be:r.bePending||v('be'),cancel:!!r.bePending,controlVersion:r.controlVersion||0})
+ const ok=await command(op,{id,be:r.bePending||v('be'),cancel:!!r.bePending,controlVersion:r.controlVersion||0})
+ tradeNotice.textContent=ok?'':$('msg').textContent
 }
 function tradePath(legs,enabled=true){
  const remaining=legs.filter(l=>!l.end)
@@ -542,7 +549,7 @@ $('cards').onclick=event=>{
  const {op,id}=b.dataset
  if(op==='journal')return journal(id)
  if(op==='group')return snap('group',id)
- b.classList.add('tradePressed')
+ if(op!=='be')b.classList.add('tradePressed')
  Promise.resolve(doTrade(id,op)).finally(()=>setTimeout(()=>b.classList.remove('tradePressed'),250))
 }
 
@@ -578,7 +585,7 @@ render=function(){
   $('nativeSwitch').textContent=s.nativeMode?(en?'Switch to Python':'انتقال به پایتون'):(en?'Connect MQL5 engine':'اتصال موتور مستقل MQL5')
   $('nativeSwitch').disabled=active.length>0
   $('nativeHelp').textContent=en?'Switch only while flat. Attach ABEngine on the same gold chart. Keep MT5 running. Manage external positions in MT5.':'تغییر موتور فقط بدون پوزیشن باز طلا. ABEngine را به چارت همان نماد وصل کنید و MT5 را باز نگه دارید. معاملات خارج از پنل را در MT5 مدیریت کنید.'
-  $('nativeStatus').textContent=s.nativeMode?(s.nativeOnline?'MQL5 ● '+(en?'Connected':'متصل'):'MQL5 ⚠ '+(en?'Disconnected. Check MT5':'اتصال قطع است، متاتریدر را بررسی کنید')):'Python · '+(en?'Panel must stay open':'پنل باید باز بماند')
+  $('nativeStatus').textContent=s.nativeMode&&s.nativeOnline&&s.nativeVersion!==111?tradeText('نسخه ناسازگار · ABEngine111 لازم است','Incompatible EA · ABEngine111 required'):s.nativeMode?(s.nativeOnline?'MQL5 1.11 ● '+(en?'Connected':'متصل'):'MQL5 ⚠ '+(en?'Disconnected. Check MT5':'اتصال قطع است، متاتریدر را بررسی کنید')):'Python · '+(en?'Panel must stay open':'پنل باید باز بماند')
  }
  $('badge').className=s.mode===2?'real':'demo'
  $('accType').textContent=modeName(s.mode)
@@ -598,6 +605,10 @@ render=function(){
   if(p.mins>0&&Date.now()/1000>r.time+60*p.mins&&!notified.has(r.id)){notified.add(r.id);say('Time alert for '+r.id)}
  }
  if(editing&&(editing.binding!==s.binding||!active.some(x=>x.id===editing.id)))finishEdit()
+ if(s.nativeMode&&s.nativeVersion!==111){
+  tradeNotice.dataset.compat='1'
+  tradeNotice.textContent=tradeText('سربه‌سر و ویرایش به ABEngine111 نیاز دارند. نسخه یا اتصال اکسپرت را بررسی کنید.','BE and Edit require ABEngine111. Check the EA and connection.')
+ }else if(tradeNotice.dataset.compat){tradeNotice.textContent='';delete tradeNotice.dataset.compat}
  const cards=positionCards(s)
  if($('cards').lastSource!==cards||!$('cards').children.length){$('cards').lastSource=cards;$('cards').innerHTML=cards}
  if(focusId)refreshMembers(s.groups.find(g=>g.id===focusId))

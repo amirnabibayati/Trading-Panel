@@ -1,5 +1,5 @@
 #property strict
-#property version "1.10"
+#property version "1.11"
 #property description "Trading Panel | attach once on the selected XAUUSD hedging chart"
 input bool AllowRealAccount=false;
 const ulong Magic=521610;
@@ -162,7 +162,7 @@ string sendChecked(MqlTradeRequest &r,string group,double minimum=0){
 }
 string modify(Leg &a,double sl,double tp,string kind){
    sl=P(sl);tp=P(tp);
-   if(!positive(sl) || (a.sl>0 && a.side*(sl-a.sl)<0) || tp<0 || !unchanged(a))return "limits";
+   if(!positive(sl) || (kind!="edit" && a.sl>0 && a.side*(sl-a.sl)<0) || tp<0 || !unchanged(a))return "limits";
    MqlTradeRequest r={};
    r.action=TRADE_ACTION_SLTP;r.position=(ulong)PositionGetInteger(POSITION_TICKET);r.sl=sl;r.tp=tp;
    string result=sendChecked(r,a.group);
@@ -322,7 +322,7 @@ string command(string &v[]){
    }
    if(op=="editTrail" || op=="editFixed"){
       double stop=P(D(v[9])),target=P(D(v[10]));
-      if(!positive(stop) || a.side*(stop-a.sl)<0 || target<0 || (target==0 && a.tp!=0))return "limits";
+      if(!positive(stop) || a.side*(PositionGetDouble(POSITION_PRICE_CURRENT)-stop)<=0 || target<0 || (target==0 && a.tp!=0))return "limits";
       a.exitArmed=false;a.automatic=false;a.trail=op=="editTrail";a.manual=!a.trail;
       string result="OK";
       if(stop!=a.sl || target!=a.tp)result=modify(a,stop,target,"edit");
@@ -383,7 +383,8 @@ int OnInit(){
    mutex=FileOpen(dir+"owner",FILE_BIN|FILE_WRITE);
    if(mutex==INVALID_HANDLE || !restore() || !EventSetMillisecondTimer(100))return INIT_FAILED;
    compact();
-   Print("AB3 ready on ",_Symbol);
+   if(!publish("capabilities",session+"|111"))return INIT_FAILED;
+   Print("AB3 v1.11 ready on ",_Symbol);
    return INIT_SUCCEEDED;
 }
 void OnDeinit(const int reason){

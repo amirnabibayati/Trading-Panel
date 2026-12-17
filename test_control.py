@@ -81,12 +81,18 @@ for initial in (-4,0,.2,.5,.75):
 db,ps=setup()
 e.db=db
 p=ps['1']
-p.profit=-1;p.swap=0
+p.profit=-1;p.swap=0;p.price_current=100
 e.action(dict(id='1',op='be',be=.5))
 e.action(dict(id='1',op='be',cancel=True,controlVersion=1))
 assert not db['1'].get('bePending')
 e.action(dict(id='1',op='edit',sl=95,tp=115,trail=True,controlVersion=2))
 assert db['1']['plan']['trail'] and db['1']['expected']==[95,115,.02]
+p.sl=95;p.tp=115
+try:e.edit(p,85,115)
+except ValueError:pass
+else:raise AssertionError('automatic risk increase')
+e.action(dict(id='1',op='edit',sl=85,tp=115,trail=False,controlVersion=3))
+assert not db['1']['plan']['trail'] and db['1']['expected']==[85,115,.02]
 print('PASS BE in loss, flat, partial profit, immediate exit, cancel and edit')
 print('PASS group takeover, pending history, SL/TP, rearm and pre-send race guard')
 

@@ -124,7 +124,7 @@ def attach(p,plan=None):
 def edit(p,sl,tp,source="Panel automation"):
     d=1 if p.type==0 else -1
     sl=round(sl,2)
-    check(sl>0 and (not p.sl or d*(sl-p.sl)>=0),'عقب بردن حد ضرر ممنوع است')
+    check(sl>0 and (source=='Panel edit' or not p.sl or d*(sl-p.sl)>=0),'عقب بردن حد ضرر ممنوع است')
     check(tp>=0,'هدف نامعتبر است')
     k=str(p.identifier)
     r=db[k]
@@ -295,6 +295,8 @@ def action(data):
         r['groupNotes']=notes;save();return
     if native_mode:
         link.sync(db,save)
+        if data['op'] in ('be','edit'):
+            check(link.version()==111,'نسخه اکسپرت سازگار نیست؛ ABEngine111 را بررسی کنید')
         native_call(native.action_fields(data,r,live()[key]))
         return
     ps=live()
@@ -324,6 +326,7 @@ def action(data):
         check_be(p,r)
     elif op=='edit':
         sl=number(data['sl'])
+        check(round(sl,2)>0 and (p.price_current-round(sl,2))*(1 if p.type==0 else -1)>0,'SL')
         tp=number(data['tp']) if data['tp'] or p.tp else 0
         if [round(sl,2),round(tp,2)]!=[p.sl,p.tp]:edit(p,sl,tp,"Panel edit")
         trail=bool(data.get('trail') and r['plan'])
@@ -372,4 +375,4 @@ def snapshot():
                 r.update(exitReason=reason,endMs=getattr(deals[-1],'time_msc',0),end=deals[-1].time,current=deals[-1].price,pnl=round(sum(x.profit+x.commission+x.swap+x.fee for x in deals),2))
                 save()
             out.append(r)
-    return dict(nativeMode=native_mode,nativeOnline=online,mode=selected,symbol=symbol,broker=a.company,balance=a.balance,enabled=enabled,tickMs=tick.time_msc,ask=tick.ask,bid=tick.bid,spread=round(tick.ask-tick.bid,2),rows=out,risk=risk(ps),floating=a.profit,net=round(a.equity-base,2))
+    return dict(nativeMode=native_mode,nativeOnline=online,nativeVersion=link.version() if online else 0,mode=selected,symbol=symbol,broker=a.company,balance=a.balance,enabled=enabled,tickMs=tick.time_msc,ask=tick.ask,bid=tick.bid,spread=round(tick.ask-tick.bid,2),rows=out,risk=risk(ps),floating=a.profit,net=round(a.equity-base,2))
