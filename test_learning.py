@@ -140,3 +140,22 @@ with TemporaryDirectory() as tmp:
     assert st['pending']==5 and st['report']['base']==1
     assert change('prune')['pending']==0 and status(path,j)['total']==34
     print('PASS two approved predecessors, restore, confirmed pruning, isolated samples, stable IDs and baseline')
+
+with TemporaryDirectory() as tmp:
+    path=Path(tmp)
+    for i in range(1,21):
+        t=i*100+50
+        collect(path,[group(i)],(t,99,100),signal(t))
+        collect(path,[],(t+1,103,104))
+    src='combined'
+    for engine in ('sklearn','lightgbm','river','stats'):
+        status(path,src,'save',dict(engine=engine,modeName='manual',threshold=50))
+        assert status(path,src)['engine']==engine
+    assert status(path,src)['parts']==dict(journal=20,market=20)
+    assert train(path,src)=='ready'
+    result=status(path,src)
+    assert result['pending']==1 and not result['active']
+    assert result['report']['management']['all']['n']==40
+    assert result['report']['management']['market']['n']==20
+    assert all(not status(path,k)['last'] for k in ('journal','market'))
+    print('PASS pooled training, separate versions, all engine settings')

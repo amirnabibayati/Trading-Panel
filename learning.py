@@ -7,7 +7,8 @@ from research import stats
 import price_paths as paths
 import ml_models,model_package
 
-SOURCES=('journal','market')
+MEMORIES=('journal','market')
+SOURCES=(*MEMORIES,'combined')
 MODES=('off','manual','daily','weekly','count')
 
 @contextmanager
@@ -146,10 +147,22 @@ def due(c,total,stamp):
     key=period(mode,stamp)
     return bool(key and key!=c.get('period'))
 
+def pool(db,folder,source):
+    if source!='combined':
+        return 'samples'
+    for name in MEMORIES:
+        with store(folder,name):pass
+        db.execute(f'ATTACH DATABASE ? AS {name}',(str(folder/(name+'.sqlite')),))
+    db.execute("""CREATE TEMP VIEW pooled AS
+        SELECT *, 'journal' AS origin FROM journal.samples UNION ALL
+        SELECT *, 'market' AS origin FROM market.samples""")
+    return 'pooled'
+
 def train(folder,source,automatic=False):
     with store(folder,source) as (db,c):
         if c['pending']:return 'pending'
-        total=count(db)
+        table=pool(db,folder,source)
+        total=count(db,table)
         stamp=now()
         if automatic and not due(c,total,stamp):return 'skip'
         if c['mode']=='off':return 'off'
@@ -157,7 +170,7 @@ def train(folder,source,automatic=False):
         engine=c.get('engine','stats')
         if total<=c['seen'] and engine==c.get('trained','stats'):return 'same'
         rows=[dict(start=t,end=end,pnl=pnl,keys=features(t,(data:=json.loads(raw))),x=ml_models.inputs(t,data))
-              for t,end,pnl,raw in db.execute('SELECT start,finish,pnl,data FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL ORDER BY start,id')]
+              for t,end,pnl,raw in db.execute(f"SELECT start,finish,pnl,data FROM {table} WHERE finish IS NOT NULL AND pnl IS NOT NULL ORDER BY start,id")]
         # Reserve recent entries, exclude training outcomes overlapping the cutoff.
         test=rows[-max(10,len(rows)//5):]
         cutoff=test[0]['start']
@@ -166,8 +179,9 @@ def train(folder,source,automatic=False):
         try:weights=ml_models.fit(engine,fit)
         except (ImportError,OSError):return 'dependency'
         from management import summarize
-        outcomes=db.execute('SELECT data,pnl FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL')
-        summary=summarize(((json.loads(raw),pnl) for raw,pnl in outcomes),source)
+        origin='origin' if source=='combined' else "'"+source+"'"
+        outcomes=db.execute(f'SELECT data,pnl,{origin} FROM {table} WHERE finish IS NOT NULL AND pnl IS NOT NULL')
+        summary=summarize(((dict(json.loads(raw),_origin=name),pnl) for raw,pnl,name in outcomes),source)
         report=dict(engine=engine,management=summary,base=c['active'],fit=len(fit),test=len(test),cutoff=cutoff,
                     old=metrics(test,model(db,c['active'])),new=metrics(test,weights))
         validation=[[r['keys'],r['x'],r['pnl']] for r in sorted(test[-500:],key=lambda r:r['end'])]
@@ -175,8 +189,8 @@ def train(folder,source,automatic=False):
         c.update(trained=engine,seen=total,period=period(c['mode'],stamp))
         return 'ready'
 
-def count(db):
-    return db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL').fetchone()[0]
+def count(db,table='samples'):
+    return db.execute(f'SELECT COUNT(*) FROM {table} WHERE finish IS NOT NULL AND pnl IS NOT NULL').fetchone()[0]
 
 def ancestors(db,active):
     # Follow the approved baseline of each comparison, skipping rejected runs.
@@ -233,12 +247,14 @@ def status(folder,source,action='status',args=None):
                 c['pending']=0
         elif action!='status':raise ValueError('action')
         last=db.execute('SELECT id,created,report FROM versions ORDER BY id DESC LIMIT 1').fetchone()
-        total=count(db)
+        table=pool(db,folder,source)
+        total=count(db,table)
         history=ancestors(db,c['active'])
         newer=db.execute('SELECT COUNT(*) FROM versions WHERE id>?',(c['active'],)).fetchone()[0]
         settings=dict(c)
         settings.setdefault('engine','stats')
         settings.setdefault('postMinutes',paths.DEFAULT_MINUTES)
-        return dict(**settings,following=paths.tracking(db,(args or {}).get('_clock')),history=history,newer=newer,total=total,fresh=max(0,total-c['seen']),
-                    opened=db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NULL').fetchone()[0],
+        parts={name:db.execute(f'SELECT COUNT(*) FROM {name}.samples WHERE finish IS NOT NULL AND pnl IS NOT NULL').fetchone()[0] for name in MEMORIES} if source=='combined' else {}
+        return dict(**settings,parts=parts,following=paths.tracking(db,(args or {}).get('_clock')),history=history,newer=newer,total=total,fresh=max(0,total-c['seen']),
+                    opened=db.execute(f'SELECT COUNT(*) FROM {table} WHERE finish IS NULL').fetchone()[0],
                     last=last[0] if last else 0,created=last[1] if last else None,report=json.loads(last[2]) if last else None)

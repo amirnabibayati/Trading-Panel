@@ -100,7 +100,7 @@ class Memories:
         for source in SOURCES[self.turn:]+SOURCES[:self.turn]:
             c=status(folder,source)
             if due(c,c['total'],now()):
-                self.turn=1-SOURCES.index(source)
+                self.turn=(SOURCES.index(source)+1)%len(SOURCES)
                 self.start(folder,source,lab,True)
                 break
 

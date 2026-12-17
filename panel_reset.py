@@ -23,7 +23,7 @@ def reset(root,engine,capture,archive,confirmation):
             if directory.resolve()!=directory:raise ValueError('Invalid photo path')
             if not directory.exists():continue
             for f in directory.iterdir():
-                if re.fullmatch(r'(?:native[.]json|(?:journal|market)[.]sqlite(?:-journal|-wal|-shm)?|learning[.]json|state[.]json|settings[.]json|Trading-History[.]xlsx|Trade-[0-9]+[.](?:pdf|xlsx)|[0-9]+-(?:before|after)[.]jpg)',f.name):
+                if re.fullmatch(r'(?:native[.]json|(?:journal|market|combined)[.]sqlite(?:-journal|-wal|-shm)?|learning[.]json|state[.]json|settings[.]json|Trading-History[.]xlsx|Trade-[0-9]+[.](?:pdf|xlsx)|[0-9]+-(?:before|after)[.]jpg)',f.name):
                     files.append(f)
     if any(f.resolve()!=f or (f.exists() and not f.is_file()) for f in files):
         raise ValueError('Invalid reset path')

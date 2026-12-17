@@ -7,7 +7,9 @@ def summarize(samples,source):
         legs=data['legs']
         tags={'all'}
         if len(legs) in (2,3):tags.add('legs'+str(len(legs)))
-        if source=='market':
+        origin=data.get('_origin',source)
+        if source=='combined':tags.add(origin)
+        if origin=='market':
             if any(abs(l['s']-4)<.005 for l in legs):tags.add('stop4')
             if any(l['exit']<=-l['s'] for l in legs):tags.add('stopped')
         else:

@@ -5,18 +5,24 @@
  function build(){
   comparison=0;dirty=false;current=null
   box.innerHTML=`
-  <label>${t('حافظه مستقل','Independent memory')}<select id="learnSource">
-   <option value="journal">${t('رفتار من · ژورنال','My trades · Journal')}</option>
-   <option value="market">${t('رفتار بازار · مجازی','Market · Simulated')}</option>
-  </select></label>
-  <small>${source==='journal'?t('هر ورود گروهی بسته یک نمونه است.','Each closed group counts once.'):t('سیگنال تأییدشدهٔ پایتون، یک بار در هر کندل و جهت. حدهای ثابت و قیمت‌های مشاهده‌شده، بدون کارمزد و تریل.','Aligned Python signals once per candle and side. Observed quotes and fixed stops and targets, without fees or trailing.')}</small>
+  <div>${t('حافظه آموزش و بهینه‌سازی','Training and optimization data')}</div>
+  <input hidden id="learnSource">
+  <div id="memoryChoices" class="grid" style="grid-template-columns:repeat(3,1fr)">
+   <button type="button" value="journal">${t('ژورنال','Journal')}</button>
+   <button type="button" value="market">${t('بازار مجازی','Simulation')}</button>
+   <button type="button" value="combined">${t('هر دو · مشترک','Both · Combined')}</button>
+  </div>
+  <small>${source==='combined'?t('یک مدل از مجموع دو حافظه. هر نمونه یک رأی دارد و داده‌های مجازی بدون تریل و کارمزد هستند.','One model from both memories. Each sample has equal weight. Simulations exclude trailing and fees.'):source==='journal'?t('هر ورود گروهی بسته یک نمونه است.','Each closed group counts once.'):t('سیگنال‌های مجازی با حد ثابت، بدون کارمزد و تریل.','Simulations with fixed exits, no fees or trailing.')}</small>
   <p id="learnInfo"></p>
-  <label>${t('موتور آموزش','Training engine')}<select id="learnEngine">
-   <option value="stats">${t('آماری سبک','Statistical')}</option>
-   <option value="sklearn">Scikit-learn · Random Forest</option>
-   <option value="lightgbm">LightGBM</option>
-   <option value="river">River · Linear Regression</option>
-  </select></label>
+  <div>${t('الگوریتم آموزش','Training algorithm')}</div>
+  <input hidden id="learnEngine">
+  <div class="grid" id="engineChoices">
+   <button type="button" value="stats">${t('آماری سبک','Statistical')}</button>
+   <button type="button" value="sklearn">Random Forest</button>
+   <button type="button" value="lightgbm">LightGBM</button>
+   <button type="button" value="river">River</button>
+  </div>
+  <small id="engineHint"></small>
   <label>${t('برنامه آموزش','Training schedule')}<select id="learnMode">
   ${[['manual','دستی','Manual'],['daily','روزانه','Daily'],['weekly','هفتگی','Weekly'],['count','تعداد نمونه جدید','New sample count'],['off','فقط ذخیره','Record only']].map(([v,f,e])=>'<option value="'+v+'">'+t(f,e)+'</option>').join('')}
   </select></label>
@@ -26,7 +32,7 @@
   <input id="learnN" type="number" min="1" max="10000" value="50" hidden>
   <small>${t('آموزش زمان‌بندی‌شده فقط با پنل باز، داده جدید و بدون پوزیشن باز انجام می‌شود. حداقل ۲۰ نمونه آموزش و ۱۰ نمونه ارزیابی لازم است.','Scheduled training requires a running panel, new data and no open positions. Minimum 20 training and 10 evaluation samples.')}</small>
   <div class="grid">
-  <button type="button" id="learnSave">${t('ذخیره برنامه و زمان ثبت','Save schedule and duration')}</button>
+  <button type="button" id="learnSave">${t('ذخیره تنظیمات آموزش','Save training settings')}</button>
   <button type="button" id="learnTrain">${t('شروع یادگیری','Train now')}</button>
   </div>
   <details style="margin:10px 0">
@@ -60,8 +66,28 @@
   <button type="button" id="learnPrune" hidden></button>
   </div>`
   $('learnSource').value=source
-  $('learnSource').onchange=e=>{source=e.target.value;build();request()}
-  $('learnEngine').onchange=()=>{dirty=true;$('learnTrain').disabled=true}
+  const paint=(id,value)=>$(id).querySelectorAll('button').forEach(b=>{
+   const on=b.value===value
+   b.setAttribute('aria-pressed',String(on))
+   b.style.cssText='white-space:normal;min-width:0;'+(on?'background:#087567;color:white;outline:2px solid #45d6bd':'')
+  })
+  paint('memoryChoices',source)
+  $('learnPost').parentElement.hidden=$('learnPost').parentElement.nextElementSibling.hidden=$('pathCount').hidden=source==='combined'
+  $('memoryChoices').onclick=e=>{
+   const next=e.target.closest('button')?.value
+   if(!next||next===source)return
+   if(dirty&&!confirm(t('تغییرات ذخیره نشده کنار گذاشته شود؟','Discard unsaved changes?')))return
+   source=next;build();request()
+  }
+  $('engineChoices').onclick=e=>{
+   const next=e.target.closest('button')?.value
+   if(!next||!current)return
+   $('learnEngine').value=next
+   paint('engineChoices',next)
+   dirty=true;$('learnTrain').disabled=true
+   $('engineHint').textContent=t('برای اعمال انتخاب، ذخیره تنظیمات آموزش را بزنید.','Click Save training settings to apply.')
+  }
+  $('learnEngine').paint=()=>paint('engineChoices',$('learnEngine').value)
   $('exportActive').onclick=()=>transfer(current.active)
   $('exportPending').onclick=()=>transfer(current.pending)
   $('importModel').onclick=()=>$('modelFile').click()
@@ -76,7 +102,7 @@
   for(const a of ['Save','Train','Accept','Reject','Rollback','Restore','Prune']){
    $('learn'+a).onclick=()=>request(a.toLowerCase())
   }
-  box.querySelectorAll('button').forEach(b=>b.disabled=true)
+  box.querySelectorAll('button').forEach(b=>b.disabled=!b.closest('#memoryChoices'))
  }
  async function transfer(version,file){
   const key=account,src=source,s=current,el=$('fileStatus')
@@ -107,13 +133,16 @@
  }
  function render(s){
   current=s
+  $('engineChoices').querySelectorAll('button').forEach(b=>b.disabled=!!s.busy)
+  if(!dirty)$('engineHint').textContent=s.pending?t('مدل پیشنهادی قبلی را ابتدا مقایسه و تعیین تکلیف کنید.','Review the pending model before training.') : ''
   const ver=n=>n?'v'+n:t('بدون فیلتر','Unfiltered')
   $('pathCount').textContent=t('در حال ثبت پس از خروج · ','Recording after exit · ')+(s.following||0)
   $('exportActive').disabled=s.busy||!s.active
   $('exportPending').disabled=s.busy||!s.pending
   $('importModel').disabled=s.busy||!!s.pending
   if(!dirty){$('learnEngine').value=s.engine||'stats';$('learnPost').value=s.postMinutes;$('learnMode').value=s.mode;$('learnN').value=s.count;$('learnN').hidden=s.mode!=='count'}
-  $('learnInfo').textContent=t('تکمیل‌شده ','Completed ')+s.total+t(' · باز ',' · Open ')+s.opened+t(' · جدید ',' · New ')+s.fresh+
+  $('learnEngine').paint()
+  $('learnInfo').textContent=(s.parts?.journal!=null?t('ژورنال ','Journal ')+s.parts.journal+t(' + مجازی ',' + Simulation ')+s.parts.market+' · ':'')+t('تکمیل‌شده ','Completed ')+s.total+t(' · باز ',' · Open ')+s.opened+t(' · جدید ',' · New ')+s.fresh+
    t(' · فعال ',' · Active ')+ver(s.active)+(s.pending?t(' · منتظر تأیید ',' · Pending ')+ver(s.pending):'')+
    (s.created?t(' · آخرین آموزش ',' · Last trained ')+new Date(s.created*1000).toLocaleString():'')
   const msg={dependency:t('ابتدا Setup-ML.cmd را اجرا کنید.','Run Setup-ML.cmd first.'),short:t('نمونه مستقل کافی نیست.','Insufficient independent samples.'),same:t('داده جدیدی نیست.','No new data.'),failed:t('آموزش ناموفق بود','Training failed')}
@@ -169,7 +198,11 @@
   if(a.stop4)lines.push(t('از این گروه‌ها، تعداد دارای حداقل یک خروج با استاپ ','Of these, groups with any stop exit ')+(a.stop4andSL?.n||0)+' / '+a.stop4.n)
   show('legs2','دو پوزیشن','Two legs')
   show('legs3','سه پوزیشن','Three legs')
-  if(source==='journal'){
+  if(source==='combined'){
+   show('journal','ژورنال','Journal')
+   show('market','بازار مجازی','Simulation')
+  }
+  if(source!=='market'){
    show('autoSL','تغییر خودکار استاپ','Automatic SL adjustment')
    show('lock1','قفل خودکار یک دلار بر اونس','Automated $1/oz lock')
    show('removed3','حذف خودکار هدف سوم','Automatic third TP removal')
@@ -194,7 +227,7 @@
   const confirmed=['accept','reject','rollback','restore','prune'].includes(action)
   const target=action==='rollback'?Number($('learnTarget').value):s?.forward?.[0]
   if(confirmed){
-   let prompt=$('learnSource').selectedOptions[0].text+' · '+$('learn'+action[0].toUpperCase()+action.slice(1)).textContent
+   let prompt=$('memoryChoices').querySelector('[aria-pressed=true]').textContent+' · '+$('learn'+action[0].toUpperCase()+action.slice(1)).textContent
    if(action==='rollback')prompt+=' · '+$('learnTarget').selectedOptions[0].text
    if(action==='accept'||action==='reject')prompt+=' v'+s.pending
    if(action==='prune'){
@@ -206,6 +239,7 @@
    if(!confirm(prompt+'؟'))return
   }
   loading=true
+  if(action==='save')$('engineChoices').querySelectorAll('button').forEach(b=>b.disabled=true)
   try{
    const r=await api('learning',{source:src,action,confirmed,active:s?.active,pending:s?.pending,target,last:s?.last,newer:s?.newer,compared:comparison,engine:$('learnEngine').value,modeName:$('learnMode').value,postMinutes:+$('learnPost').value,threshold:+$('learnN').value})
    if(feed?.binding!==key||src!==source)return
@@ -215,7 +249,11 @@
    render(r)
    if(action==='save')$('learnMsg').textContent=t('ذخیره شد ✓','Saved ✓')
   }catch(e){$('learnMsg').textContent=e.message}
-  finally{loading=false}
+  finally{
+   loading=false
+   if(src!==source)request()
+   else if(action==='save')$('engineChoices').querySelectorAll('button').forEach(b=>b.disabled=!!current?.busy)
+  }
  }
  function poll(){
   if(account!==feed?.binding||lang!==document.documentElement.lang){

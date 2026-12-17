@@ -62,7 +62,7 @@ class Lab:
             ms=data.get('ms')
             if type(ms)==int and 0<=ms<60000:metrics['lastPanelQuoteMs']=ms
             if task=='management':
-                if data.get('memory') not in ('journal','market') or type(data.get('version'))!=int:raise ValueError('version')
+                if data.get('memory') not in ('journal','market','combined') or type(data.get('version'))!=int:raise ValueError('version')
                 metrics.update(memory=data['memory'],version=data['version'])
             self.binding=e.bound
             self.job=self.pool.submit(worker,dict(folder=str(e.storage),task=task,provider=provider,
