@@ -9,6 +9,8 @@ sys.excepthook=lambda *args:(traceback.print_exception(*args,file=log),log.flush
 import engine as e
 from journal import excel
 from archive import Archive
+from journal_clock import JournalClock
+journal_clock=JournalClock()
 import preferences,html,trader_profile
 from news_ai import Briefing,has_quote
 from entry_review import Reviewer
@@ -131,6 +133,7 @@ class Handler(BaseHTTPRequestHandler):
                     e.check(not briefing.busy and not reviewer.busy() and not lab.busy(),'Wait for analysis')
                     memories.flush()
                     reset(root,e,capture,archive,data.get('confirmation'))
+                    journal_clock.clear()
                     e.native_mode=False
                     e.link=None
                     briefing.data={}
@@ -164,7 +167,7 @@ class Handler(BaseHTTPRequestHandler):
                     if op=='attach' and data['slot']==1 and data['image'] is not None:ensure_exit(e,data['id'])
                     return self.reply(json.dumps(charts(e.storage,data)).encode())
                 elif op in ('excel','pdf'):
-                    rows=journal_state(e)['groups']
+                    rows=journal_clock.display(e,journal_state(e))['groups']
                     if data.get('id'):rows=[r for r in rows if r['id']==data['id']]
                     elif 'ids' in data:
                         allowed=set(data['ids'])
@@ -183,6 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             state=journal_state(e)
             try:memories.record(e,state,lab,not reviewer.busy() and not briefing.busy)
             except Exception:memories.error=True
+            state=journal_clock.display(e,state)
             complete=sum(r['count'] for r in state['groups'])==len(e.db)
             state['archive']=archive.update(e.storage,state['groups'],e.selected,complete)
             state['opened']=opened

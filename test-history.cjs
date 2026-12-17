@@ -31,3 +31,18 @@ ctx.showHistory(archive)
 assert.equal(nodes.journalPages.hidden,true)
 assert.equal(ctx.journalPage,0)
 console.log('PASS grouped pagination, search, complete export range')
+
+const evening=new Date('2026-12-17T22:41:00+03:30')
+const trade18={time:1797540198-7200,number:18,members:[{id:'18'}]}
+const eveningState={groups:[trade18],opened:Date.parse('2026-12-17T21:57:54+03:30')/1000}
+ctx.$('lookup').value='۱۸'
+ctx.$('startDay').value=ctx.$('endDay').value='2026-12-17'
+for(const mode of ['today','launch','week','seven','custom','all']){
+ ctx.$('period').value=mode
+ assert.equal(ctx.historyRows(eveningState,evening)[0]?.number,18,mode)
+}
+ctx.$('period').value='launch'
+assert.equal(ctx.historyRows({...eveningState,opened:trade18.time+1},evening).length,0)
+ctx.$('period').value='today'
+assert.equal(ctx.historyRows(eveningState,new Date('2026-12-18T00:00:00+03:30')).length,0)
+console.log('PASS trade 18, all six filters, later launch and Tehran midnight')

@@ -88,7 +88,7 @@ class Archive:
             self.job=None
         if not complete:return 'در انتظار تکمیل سابقه از متاتریدر'
         if not groups:return 'هنوز ورودی ثبت نشده است'
-        signature=(str(folder),trader_name(),tuple((r['number'],next((i for i in range(len(r.get('events',[]))-1,-1,-1) if r['events'][i]['kind']!='Panel automation'),-1),r['left'],r.get('end'),tuple(r['notes']),r['count'],r['pnl'] if r.get('end') else int(time.time()/60)) for r in groups))
+        signature=(str(folder),trader_name(),tuple((r['number'],r['time'],next((i for i in range(len(r.get('events',[]))-1,-1,-1) if r['events'][i]['kind']!='Panel automation'),-1),r['left'],r.get('end'),tuple(r['notes']),r['count'],r['pnl'] if r.get('end') else int(time.time()/60)) for r in groups))
         if self.last!=signature and time.monotonic()>=self.retry:
             self.last=signature
             self.job=self.pool.submit(write,folder,deepcopy(groups),mode)
