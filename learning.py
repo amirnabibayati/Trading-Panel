@@ -5,6 +5,7 @@ import json,sqlite3,time
 from news_ai import session,now
 from research import stats
 import price_paths as paths
+import ml_models,model_package
 
 SOURCES=('journal','market')
 MODES=('off','manual','daily','weekly','count')
@@ -17,6 +18,7 @@ def store(folder,source):
             db.execute('CREATE TABLE IF NOT EXISTS samples(id TEXT PRIMARY KEY,start INTEGER,finish INTEGER,pnl REAL,data TEXT)')
             db.execute('CREATE INDEX IF NOT EXISTS completed ON samples(finish)')
             db.execute('CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY, created INTEGER, model TEXT, report TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS validation(id INTEGER PRIMARY KEY,rows_json TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY,data TEXT)')
             paths.setup(db)
             row=db.execute('SELECT data FROM config WHERE id=1').fetchone()
@@ -103,7 +105,8 @@ def features(start,data):
         keys.append(side+':'+ctx['base']+':'+str(f['direction'])+':'+str(int(f['rsi']//20)))
     return keys
 
-def estimate(weights,keys):
+def estimate(weights,keys,x=None):
+    if 'engine' in weights:return round(ml_models.predict(weights,x),3)
     value=None
     for k in keys:
         total,n=weights.get(k,(0,0))
@@ -115,14 +118,16 @@ def score(folder,ctx):
     for source in SOURCES:
         with store(folder,source) as (db,c):
             if c['active']:
-                keys=features(ctx['brokerTime'],dict(side=ctx['d'],context=ctx))
-                result[source]=dict(version=c['active'],usd=estimate(model(db,c['active']),keys))
+                data=dict(side=ctx['d'],context=ctx)
+                w=model(db,c['active'])
+                result[source]=dict(version=c['active'],engine=w.get('engine','stats'),
+                                    usd=estimate(w,features(ctx['brokerTime'],data),ml_models.inputs(ctx['brokerTime'],data)))
     return result
 
 def metrics(rows,weights):
     selected=[]
     for r in rows:
-        value=estimate(weights,r['keys'])
+        value=estimate(weights,r['keys'],r.get('x'))
         if value is None or value>0:selected.append(r)
     s=stats(selected)
     loss=-sum(r['pnl'] for r in selected if r['pnl']<0)
@@ -149,29 +154,25 @@ def train(folder,source,automatic=False):
         if automatic and not due(c,total,stamp):return 'skip'
         if c['mode']=='off':return 'off'
         if total<30:return 'short'
-        if total<=c['seen']:return 'same'
-        rows=[dict(start=t,end=end,pnl=pnl,keys=features(t,json.loads(raw)))
+        engine=c.get('engine','stats')
+        if total<=c['seen'] and engine==c.get('trained','stats'):return 'same'
+        rows=[dict(start=t,end=end,pnl=pnl,keys=features(t,(data:=json.loads(raw))),x=ml_models.inputs(t,data))
               for t,end,pnl,raw in db.execute('SELECT start,finish,pnl,data FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL ORDER BY start,id')]
         # Reserve recent entries, exclude training outcomes overlapping the cutoff.
         test=rows[-max(10,len(rows)//5):]
         cutoff=test[0]['start']
         fit=[r for r in rows if r['end']<cutoff]
         if len(fit)<20:return 'short'
-        weights={}
-        for r in fit:
-            for k in r['keys']:
-                b=weights.setdefault(k,[0,0])
-                b[0]+=r['pnl']
-                b[1]+=1
+        try:weights=ml_models.fit(engine,fit)
+        except (ImportError,OSError):return 'dependency'
         from management import summarize
         outcomes=db.execute('SELECT data,pnl FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL')
         summary=summarize(((json.loads(raw),pnl) for raw,pnl in outcomes),source)
-        report=dict(management=summary,base=c['active'],fit=len(fit),test=len(test),cutoff=cutoff,
+        report=dict(engine=engine,management=summary,base=c['active'],fit=len(fit),test=len(test),cutoff=cutoff,
                     old=metrics(test,model(db,c['active'])),new=metrics(test,weights))
-        v=max(c.get('serial',0),db.execute('SELECT IFNULL(MAX(id),0) FROM versions').fetchone()[0])+1
-        db.execute('INSERT INTO versions VALUES(?,?,?,?)',
-                   (v,int(time.time()),json.dumps(weights),json.dumps(report)))
-        c.update(serial=v,pending=v,seen=total,period=period(c['mode'],stamp))
+        validation=[[r['keys'],r['x'],r['pnl']] for r in sorted(test[-500:],key=lambda r:r['end'])]
+        model_package.save_version(db,c,weights,report,validation)
+        c.update(trained=engine,seen=total,period=period(c['mode'],stamp))
         return 'ready'
 
 def count(db):
@@ -195,7 +196,9 @@ def status(folder,source,action='status',args=None):
             if args['modeName'] not in MODES or type(args['threshold'])!=int or not 1<=args['threshold']<=10000:raise ValueError('schedule')
             minutes=args.get('postMinutes',c.get('postMinutes',paths.DEFAULT_MINUTES))
             if type(minutes)!=int or not 0<=minutes<=1440:raise ValueError('0–1440 min')
-            c.update(mode=args['modeName'],count=args['threshold'],postMinutes=minutes)
+            engine=args.get('engine',c.get('engine','stats'))
+            if engine not in ml_models.ENGINES:raise ValueError('engine')
+            c.update(engine=engine,mode=args['modeName'],count=args['threshold'],postMinutes=minutes)
         elif action in ('accept','reject','rollback','restore','prune'):
             v=c['pending']
             if args.get('active')!=c['active'] or args.get('pending')!=v or args.get('confirmed') is not True:
@@ -204,6 +207,7 @@ def status(folder,source,action='status',args=None):
                 n,last=db.execute('SELECT COUNT(*),MAX(id) FROM versions WHERE id>?',(c['active'],)).fetchone()
                 if not n or args.get('last')!=last or args.get('newer')!=n:
                     raise ValueError('Refresh versions')
+                db.execute('DELETE FROM validation WHERE id>?',(c['active'],))
                 db.execute('DELETE FROM versions WHERE id>?',(c['active'],))
                 # Retain the sample watermark so a schedule cannot immediately recreate the deleted run.
                 c.update(serial=max(c.get('serial',0),last),pending=0,forward=[])
@@ -233,6 +237,7 @@ def status(folder,source,action='status',args=None):
         history=ancestors(db,c['active'])
         newer=db.execute('SELECT COUNT(*) FROM versions WHERE id>?',(c['active'],)).fetchone()[0]
         settings=dict(c)
+        settings.setdefault('engine','stats')
         settings.setdefault('postMinutes',paths.DEFAULT_MINUTES)
         return dict(**settings,following=paths.tracking(db,(args or {}).get('_clock')),history=history,newer=newer,total=total,fresh=max(0,total-c['seen']),
                     opened=db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NULL').fetchone()[0],

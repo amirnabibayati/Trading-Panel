@@ -132,6 +132,15 @@ class Memories:
             action='status'
         if action!='status' and lab.busy():raise ValueError('Busy')
         key=(folder,source)
+        if action=='export':
+            from model_package import export_file
+            return dict(package=export_file(folder,source,data['version']))
+        if action=='import':
+            from model_package import import_file
+            import_file(folder,source,data['package'],data['active'])
+            self.checked.pop(key,None)
+            self.messages.pop(key,None)
+            return status(folder,source)
         if action=='compare':
             result=status(folder,source)
             if result['pending'] and result['pending']==result['last']:

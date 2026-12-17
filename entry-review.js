@@ -136,7 +136,7 @@
   if(r.near?.length)line(r.near.join(' · '))
   for(const [k,v] of Object.entries(r.learned||{})){
    const name=k==='journal'?tr('ژورنال','Journal'):tr('شبیه‌سازی','Simulation')
-   line(name+' v'+v.version+' · '+tr('برآورد تاریخی ','Historical estimate ')+(v.usd==null?tr('نمونه کم','Limited data'):v.usd+' USD'))
+   line(name+' · '+(v.engine||'stats')+' v'+v.version+' · '+tr('برآورد تاریخی ','Historical estimate ')+(v.usd==null?tr('نمونه کم','Limited data'):v.usd+' USD'))
   }
   if(r.explanation)line(r.explanation,'p')
  }

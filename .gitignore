@@ -32,3 +32,8 @@ calendar-cache.js
 *.bundle
 performance.json
 *.ex5
+.ml/
+shadow-data/
+*.abmodel
+*.abmodel.tmp
+shadow.local.json

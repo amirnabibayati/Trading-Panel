@@ -11,6 +11,12 @@
   </select></label>
   <small>${source==='journal'?t('هر ورود گروهی بسته یک نمونه است.','Each closed group counts once.'):t('سیگنال تأییدشدهٔ پایتون، یک بار در هر کندل و جهت. حدهای ثابت و قیمت‌های مشاهده‌شده، بدون کارمزد و تریل.','Aligned Python signals once per candle and side. Observed quotes and fixed stops and targets, without fees or trailing.')}</small>
   <p id="learnInfo"></p>
+  <label>${t('موتور آموزش','Training engine')}<select id="learnEngine">
+   <option value="stats">${t('آماری سبک','Statistical')}</option>
+   <option value="sklearn">Scikit-learn · Random Forest</option>
+   <option value="lightgbm">LightGBM</option>
+   <option value="river">River · Linear Regression</option>
+  </select></label>
   <label>${t('برنامه آموزش','Training schedule')}<select id="learnMode">
   ${[['manual','دستی','Manual'],['daily','روزانه','Daily'],['weekly','هفتگی','Weekly'],['count','تعداد نمونه جدید','New sample count'],['off','فقط ذخیره','Record only']].map(([v,f,e])=>'<option value="'+v+'">'+t(f,e)+'</option>').join('')}
   </select></label>
@@ -23,6 +29,15 @@
   <button type="button" id="learnSave">${t('ذخیره برنامه و زمان ثبت','Save schedule and duration')}</button>
   <button type="button" id="learnTrain">${t('شروع یادگیری','Train now')}</button>
   </div>
+  <details style="margin:10px 0">
+   <summary style="cursor:pointer">${t('انتقال مدل بین سرور و لپ‌تاپ','Transfer model between server and laptop')}</summary>
+   <small>${t('فایل شامل مدل، ویژگی‌های بازار و سود و زیان نمونه‌های ارزیابی است. فقط فایل مطمئن همین حافظه را باز کنید.','Includes model, market features and evaluation P/L. Use only a trusted file from the same memory.')}</small>
+   <button id="exportActive" type="button">${t('دریافت مدل فعال','Export active')}</button>
+   <button id="exportPending" type="button">${t('دریافت مدل پیشنهادی','Export candidate')}</button>
+   <button id="importModel" type="button">${t('ورود فایل برای مقایسه','Import for comparison')}</button>
+   <input type="file" id="modelFile" accept=".abmodel" hidden>
+   <p role="status" id="fileStatus"></p>
+  </details>
   <p id="learnMsg" role="status"></p>
   <button type="button" id="learnCompare">${t('مقایسه نتایج','Compare results')}</button>
   <div id="learnReport"></div>
@@ -46,6 +61,15 @@
   </div>`
   $('learnSource').value=source
   $('learnSource').onchange=e=>{source=e.target.value;build();request()}
+  $('learnEngine').onchange=()=>{dirty=true;$('learnTrain').disabled=true}
+  $('exportActive').onclick=()=>transfer(current.active)
+  $('exportPending').onclick=()=>transfer(current.pending)
+  $('importModel').onclick=()=>$('modelFile').click()
+  $('modelFile').onchange=event=>{
+   const f=event.target.files[0]
+   event.target.value=''
+   if(f)transfer(0,f)
+  }
   $('learnMode').onchange=()=>{dirty=true;$('learnTrain').disabled=true;$('learnN').hidden=$('learnMode').value!=='count'}
   $('learnPost').oninput=$('learnN').oninput=()=>{dirty=true;$('learnTrain').disabled=true}
   $('learnCompare').onclick=()=>request('compare')
@@ -54,15 +78,45 @@
   }
   box.querySelectorAll('button').forEach(b=>b.disabled=true)
  }
+ async function transfer(version,file){
+  const key=account,src=source,s=current,el=$('fileStatus')
+  if(!s||s.busy||!key||key!==feed?.binding||el.dataset.working)return
+  el.dataset.working='yes'
+  try{
+   if(file){
+    if(file.size>1000000||!file.name.toLowerCase().endsWith('.abmodel'))throw Error('ABM1 · max 1 MB')
+    const payload=await file.text()
+    if(key!==feed?.binding||src!==source)return
+    const r=await api('learning',{source:src,action:'import',package:payload,active:s.active})
+    if(key!==feed?.binding||src!==source)return
+    comparison=0
+    render(r)
+    el.textContent=t('مدل وارد شد. برای بررسی «مقایسه نتایج» را بزنید.','Model imported. Click Compare results.')
+   }else{
+    const r=await api('learning',{source:src,action:'export',version})
+    if(key!==feed?.binding||src!==source)return
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([r.package],{type:'application/octet-stream'}))
+    a.download='XAUUSD-'+src+'-v'+version+'.abmodel'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+    el.textContent=t('فایل برای دانلود آماده شد','Download requested')
+   }
+  }catch(e){el.textContent=e.message}
+  finally{delete el.dataset.working}
+ }
  function render(s){
   current=s
   const ver=n=>n?'v'+n:t('بدون فیلتر','Unfiltered')
   $('pathCount').textContent=t('در حال ثبت پس از خروج · ','Recording after exit · ')+(s.following||0)
-  if(!dirty){$('learnPost').value=s.postMinutes;$('learnMode').value=s.mode;$('learnN').value=s.count;$('learnN').hidden=s.mode!=='count'}
+  $('exportActive').disabled=s.busy||!s.active
+  $('exportPending').disabled=s.busy||!s.pending
+  $('importModel').disabled=s.busy||!!s.pending
+  if(!dirty){$('learnEngine').value=s.engine||'stats';$('learnPost').value=s.postMinutes;$('learnMode').value=s.mode;$('learnN').value=s.count;$('learnN').hidden=s.mode!=='count'}
   $('learnInfo').textContent=t('تکمیل‌شده ','Completed ')+s.total+t(' · باز ',' · Open ')+s.opened+t(' · جدید ',' · New ')+s.fresh+
    t(' · فعال ',' · Active ')+ver(s.active)+(s.pending?t(' · منتظر تأیید ',' · Pending ')+ver(s.pending):'')+
    (s.created?t(' · آخرین آموزش ',' · Last trained ')+new Date(s.created*1000).toLocaleString():'')
-  const msg={short:t('نمونه مستقل کافی نیست.','Insufficient independent samples.'),same:t('داده جدیدی نیست.','No new data.'),failed:t('آموزش ناموفق بود','Training failed')}
+  const msg={dependency:t('ابتدا Setup-ML.cmd را اجرا کنید.','Run Setup-ML.cmd first.'),short:t('نمونه مستقل کافی نیست.','Insufficient independent samples.'),same:t('داده جدیدی نیست.','No new data.'),failed:t('آموزش ناموفق بود','Training failed')}
   $('learnMsg').textContent=s.issue?t('خطا در ذخیره حافظه','Storage error'):s.busy?t('در حال پردازش…','Working…'):msg[s.message]||''
   $('learnTrain').disabled=s.busy||!!s.pending||s.mode==='off'||dirty
   $('learnSave').disabled=s.busy
@@ -90,6 +144,7 @@
    for(const v of values){const el=document.createElement('small');el.textContent=v??'—';div.append(el)}
    out.append(div)
   }
+  out.append((r.engine||'stats')+(r.imported?t(' · ارزیابی روی نمونه‌های فایل ورودی',' · Imported evaluation sample'):t(' · ارزیابی محلی',' · Local evaluation')))
   row(t('آموزش / تست','Fit / Test')+' '+r.fit+'/'+r.test,ver(r.base),ver(s.last))
   for(const [k,f,e] of [['n','تعداد','Trades'],['rate','برد ٪','Win %'],['net','خالص $','Net $'],['mean','میانگین $','Mean $'],['drawdown','افت $','Drawdown $'],['pf','ضریب سود','Profit factor']]){
    const fmt=a=>k==='rate'?(a.n?(a.wins*100/a.n).toFixed(1):'—'):a[k]
@@ -152,7 +207,7 @@
   }
   loading=true
   try{
-   const r=await api('learning',{source:src,action,confirmed,active:s?.active,pending:s?.pending,target,last:s?.last,newer:s?.newer,compared:comparison,modeName:$('learnMode').value,postMinutes:+$('learnPost').value,threshold:+$('learnN').value})
+   const r=await api('learning',{source:src,action,confirmed,active:s?.active,pending:s?.pending,target,last:s?.last,newer:s?.newer,compared:comparison,engine:$('learnEngine').value,modeName:$('learnMode').value,postMinutes:+$('learnPost').value,threshold:+$('learnN').value})
    if(feed?.binding!==key||src!==source)return
    if(action==='compare')comparison=r.last
    if(action==='save')dirty=false

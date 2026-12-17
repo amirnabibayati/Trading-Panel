@@ -17,7 +17,7 @@ def profile(data):
 def worker(args):
     exe=Path(sys.executable).with_name('python.exe')
     proc=subprocess.run([str(exe),'-X','utf8',str(Path(__file__).with_name('research.py'))],
-        input=(json.dumps(args)+"\n").encode(),capture_output=True,timeout=30 if "source" in args else 140,check=True,
+        input=(json.dumps(args)+"\n").encode(),capture_output=True,timeout=120 if "source" in args else 140,check=True,
         creationflags=subprocess.CREATE_NO_WINDOW)
     return json.loads(proc.stdout)
 

@@ -1,0 +1,10 @@
+{
+  "terminal":"C:\\Program Files\\MetaTrader 5\\terminal64.exe",
+  "symbol":"XAUUSD.std",
+  "engine":"lightgbm",
+  "schedule":"manual",
+  "threshold":50,
+  "postMinutes":15,
+  "analysis":{"base":"M5","frames":["M1","M3","M5","M15"],"newsMinutes":30,"checkATR":true},
+  "plan":{"d":1,"lot":0.01,"guard":false,"cap":0,"limit":null,"legs":[{"s":4,"t":5},{"s":4,"t":10},{"s":4,"t":15}]}
+}
