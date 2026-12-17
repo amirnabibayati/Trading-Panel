@@ -71,6 +71,7 @@ function commitPrefs(force=false){
  })
 }
 $('savePrefs').onclick=async function(){
+ if($('learningPage')?.hidden===false)return $('learnSave').click()
  if($('aiSettings')?.hidden===false)return window.saveEntryReview()
  if($('newsSettings')?.hidden===false){saveNewsSettings();return saveAI()}
  if(!$('visualSettings').hidden){

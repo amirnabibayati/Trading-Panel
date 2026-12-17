@@ -6,9 +6,10 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     page=Path(tmp)/'test.html'
     desk=Path('desk.js').read_text('utf8')
     navigation=desk[desk.index('function tab(i)'):desk.index('function toggleSettings')]
+    navigation+=desk[desk.index('function settingsTab(i)'):desk.index('function gapUnit()')]
     page.write_text("""<html lang="fa"><meta charset="utf-8"><body>
     <nav></nav><button id="settingsMenu"></button><section></section><section></section>
-    <section id="panelSettings"><div id="aiSettings"></div></section><section></section><section></section><button id="savePrefs"></button>
+    <section id="panelSettings"><div class="tabs"></div><div id="entry"></div><div id="management"></div><div id="visualSettings"></div><div id="aiSettings"></div></section><section></section><section></section><button id="savePrefs"></button>
     <script>
     const $=id=>document.getElementById(id),feed={binding:'fake'},busy=false,settings={}
     const sections=document.querySelectorAll('section')
@@ -22,10 +23,11 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     <script>
     (async()=>{
       await Promise.resolve()
-      tab(2)
+      tab(2);settingsTab(5)
       if(!$('learningPage').hidden||!$('aiSettings').contains($('labSave'))||$('aiSettings').contains($('learningBox')))throw Error('settings')
-      document.querySelector('nav button[data-page="5"]').click()
-      if($('learningPage').hidden||!$('panelSettings').hidden||!$('learningPage').contains($('labDeep')))throw Error('tab')
+      if(document.querySelector('nav #learningTab'))throw Error('main nav')
+      $('learningTab').click()
+      if($('learningPage').hidden||$('panelSettings').hidden||!$('aiSettings').hidden||!$('learningPage').contains($('labDeep')))throw Error('tab')
       await Promise.resolve()
       for(const src of ['combined','market','journal']){
         document.querySelector('#memoryChoices [value='+src+']').click()

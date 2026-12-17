@@ -21,7 +21,7 @@ def set_identity(hwnd):
     store=ptr()
     shell.SHGetPropertyStoreForWindow(ptr(hwnd),guid('886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99'),c.byref(store))
     try:
-        for pid,text in [(2,'"'+exe+'"'),(3,icon+',0'),(4,'Trading Panel - Amir Bayati'),(5,app_id)]:
+        for pid,text in [(2,'"'+exe+'"'),(3,icon+',0'),(4,'Trading Panel'),(5,app_id)]:
             key=c.create_string_buffer(uuid.UUID('9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3').bytes_le+pid.to_bytes(4,'little'))
             value=c.create_string_buffer(24)
             buf=c.create_unicode_buffer(text)
@@ -34,6 +34,9 @@ def set_identity(hwnd):
         try:return c.c_ushort.from_buffer(read).value==31 and c.wstring_at(ptr.from_buffer(read,8).value)==app_id
         finally:ole.PropVariantClear(read)
     finally:call(store,2)
+def matches_title(text):
+    return text=='Trading Panel' or text.startswith(title+('Trading Panel - Microsoft Edge',))
+
 def name(h):
     text=c.create_unicode_buffer(512)
     user.GetWindowTextW(ptr(h),text,512)
@@ -43,7 +46,7 @@ def message(h,msg,kind,handle=0):
     if not user.SendMessageTimeoutW(ptr(h),msg,kind,ptr(handle),2,300,c.byref(out)):return None
     return out.value
 def run(h):
-    if not name(h).startswith(title):return
+    if not matches_title(name(h)):return
     mutex=c.windll.kernel32.CreateMutexW(None,False,'Local\\AmirBayatiIcon'+str(h))
     if c.windll.kernel32.GetLastError()==183:return
     ole.CoInitialize(None)
@@ -53,7 +56,7 @@ def run(h):
     identity=set_identity(h)
     count=0
     while user.IsWindow(ptr(h)):
-        if name(h).startswith(title):
+        if matches_title(name(h)):
             for k,handle in icons.items():
                 if message(h,127,k)!=handle:message(h,128,k,handle)
             if count in (0,2):
@@ -67,7 +70,7 @@ if __name__=='__main__':
         matches=[]
         @c.WINFUNCTYPE(c.c_bool,ptr,ptr)
         def visit(h,x):
-            if user.IsWindowVisible(ptr(h)) and name(h).startswith(title):matches.append(h)
+            if user.IsWindowVisible(ptr(h)) and matches_title(name(h)):matches.append(h)
             return True
         user.EnumWindows(visit,0)
         if len(matches)==1:run(matches[0])

@@ -43,7 +43,7 @@ def page():
         text=text.replace('<style>', '<meta name="journal-photos"><style>',1)
     if Path('dark-journal.flag').exists():
         text=text.replace('<style>', '<meta name="dark-journal"><style>',1)
-    return text.replace('AmirBayati-TradingPanel | MT5','Trading Panel - Amir Bayati | MT5').replace('</head>','').replace('</style>','</style><link rel="icon" href="/AB-Monogram.ico"><link rel="stylesheet" href="modern.css">').replace('</html>',f'<script>const sessionKey="{token}"</script><script src="live.js"></script><script src="prefs-ui.js"></script><script src="ai-ui.js"></script><script src="entry-review.js"></script><script src="lab.js"></script><script src="learning.js"></script></html>').encode()
+    return text.replace('</head>','').replace('</style>','</style><link rel="icon" href="/AB-Monogram.ico"><link rel="stylesheet" href="modern.css">').replace('</html>',f'<script>const sessionKey="{token}"</script><script src="live.js"></script><script src="prefs-ui.js"></script><script src="ai-ui.js"></script><script src="entry-review.js"></script><script src="lab.js"></script><script src="learning.js"></script></html>').encode()
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def reply(self,body,mime='application/json',code=200):
@@ -209,7 +209,7 @@ def window():
     def visit(h,x):
         title=ctypes.create_unicode_buffer(512)
         user.GetWindowTextW(h,title,512)
-        if title.value.startswith(('Trading Panel - Amir Bayati | MT5','AmirBayati-TradingPanel | MT5 Live')) and user.IsWindowVisible(h):found.append(h)
+        if (title.value=='Trading Panel' or title.value.startswith(('Trading Panel - Microsoft Edge','Trading Panel - Amir Bayati | MT5','AmirBayati-TradingPanel | MT5 Live'))) and user.IsWindowVisible(h):found.append(h)
         return True
     user.EnumWindows(visit,0)
     return found[0] if found else 0

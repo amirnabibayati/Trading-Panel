@@ -149,6 +149,7 @@ function settingsTab(i){
  if($('journalSettings'))$('journalSettings').hidden=i!==3
  if($('newsSettings'))$('newsSettings').hidden=i!==4
  if($('aiSettings'))$('aiSettings').hidden=i!==5
+ if($('learningPage'))$('learningPage').hidden=i!==6
  if($('prefsBox')){
   if($('aiSaveStatus'))$('aiSaveStatus').hidden=i!==5
   $('newsSaveStatus').hidden=i!==4

@@ -7,7 +7,7 @@ title=('Trading Panel - Amir Bayati | MT5','AmirBayati-TradingPanel | MT5 Live')
 def valid(h):
     name=c.create_unicode_buffer(512)
     u.GetWindowTextW(ptr(h),name,512)
-    return name.value.startswith(title)
+    return name.value=='Trading Panel' or name.value.startswith(title+('Trading Panel - Microsoft Edge',))
 def locate():
     hits=[]
     @c.WINFUNCTYPE(c.c_bool,ptr,ptr)

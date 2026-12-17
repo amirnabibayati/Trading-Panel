@@ -11,8 +11,8 @@
  <p dir="ltr" id="labUsage"></p>
  <small role="status" id="performanceStatus"></small>`
  $('aiSettings').append(performanceBox)
- document.querySelector('nav').insertAdjacentHTML('beforeend','<button type="button" data-page="5" onclick="tab(5)">یادگیری</button>')
- sections[4].insertAdjacentHTML('afterend','<section hidden id="learningPage"><article id="researchLab"></article></section>')
+ sections[2].querySelector('.tabs').insertAdjacentHTML('beforeend','<button type="button" id="learningTab" onclick="settingsTab(6)">یادگیری</button>')
+ $('aiSettings').insertAdjacentHTML('afterend','<div hidden id="learningPage"><article id="researchLab"></article></div>')
  const box=$('researchLab')
  box.innerHTML=`<h3>یادگیری و بهینه‌سازی</h3>
  <div class="grid"><div id="learningBox" style="grid-column:1/-1"></div>
