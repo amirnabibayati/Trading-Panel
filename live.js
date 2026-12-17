@@ -30,6 +30,7 @@ document.querySelector('.account').innerHTML='<div>نوع حساب <strong>Hedgi
 $('oz').value=100;$('oz').readOnly=true
 $('management').insertAdjacentHTML('afterbegin','<article><h3>اتصال به حساب فعال MT5</h3><div class="grid"><button class="accountMode" data-mode="0" onclick="bindMode(0)">دمو</button><button class="accountMode" data-mode="2" onclick="bindMode(2)">واقعی</button></div><p>اول حساب را در متاتریدر تغییر دهید، سپس نوع آن را اینجا تأیید کنید. هنگام قطع اتصال، تریل و خروج گروهی متوقف می‌شوند. حدهای ثبت‌شده نزد بروکر باقی می‌مانند.</p></article>')
 sections[1].firstElementChild.remove()
+sections[1].insertAdjacentHTML('afterbegin','<div id="tradeQuote"><span>قیمت بازار<bdi id="tradeSymbol">XAUUSD</bdi></span><span>Bid<strong id="tradeBid">—</strong></span><span>Ask<strong id="tradeAsk">—</strong></span></div>')
 sections[2].querySelector('.tabs').insertAdjacentHTML('beforeend','<button type="button" onclick="settingsTab(3)">ژورنال</button>')
 $('management').insertAdjacentHTML('afterend',`<div id="journalSettings" hidden><article><h3>تنظیمات ژورنال</h3>
 <label>عکس چارت در ژورنال<select id="journalPhotos"><option value="off">غیرفعال</option><option value="on">فعال</option></select></label>
@@ -328,13 +329,20 @@ async function command(op,args={}){
 }
 function applyQuote(target,tick){
  if(!tick||tick.tickMs<target.tickMs||!(tick.ask>=tick.bid&&tick.bid>0))return
+ showTradeQuote(tick)
  Object.assign(target,{tickMs:tick.tickMs,bid:tick.bid,ask:tick.ask,spread:tick.ask-tick.bid})
  if($('price').textContent!==f(tick.bid))$('price').textContent=f(tick.bid)
  const label=window.panelText('اسپرد '+f(target.spread)+' دلار')
  if($('spread').textContent!==label)$('spread').textContent=label
 }
+function showTradeQuote(tick){
+ for(const [id,key] of [['tradeBid','bid'],['tradeAsk','ask']]){
+  const label=tick?f(tick[key]):'—'
+  if($(id).textContent!==label)$(id).textContent=label
+ }
+}
 async function quickQuote(){
- if(document.hidden||$('home').hidden||!connected||busy||!feed?.binding||selectedMode!==feed.mode)return
+ if(document.hidden||($('home').hidden&&sections[1].hidden)||!connected||busy||!feed?.binding||selectedMode!==feed.mode)return
  const binding=feed.binding
  try{
   const started=Date.now(),tick=await api('quote')
@@ -342,7 +350,7 @@ async function quickQuote(){
   if(connected&&feed.binding===binding&&selectedMode===feed.mode)applyQuote(feed,tick)
  }catch{
   if(feed?.binding===binding){
-   $('price').textContent='—';$('spread').textContent='—'
+   showTradeQuote(null);$('price').textContent='—';$('spread').textContent='—'
    connected=false;toggle();window.dispatchEvent(new Event('quoteLost'))
   }
  }
@@ -367,7 +375,7 @@ async function poll(){
   $('cards').lastSource=null
   $('cards').innerHTML='<article>اتصال قطع است؛ مسیر مدیریت قابل تأیید نیست.</article>'
   $('badge').textContent='قطع اتصال'
-  $('price').textContent='—'
+  showTradeQuote(null);$('price').textContent='—'
  }finally{statePending=false;toggle()}
 }
 enter=async function(d){
@@ -395,25 +403,40 @@ function startEdit(r){
  finishEdit()
  if(same)return
  const d=r.buy?1:-1,t=tradeText,pip=v('pip')
- let scale=$('dist').selectedIndex&&pip>0?pip:1
+ let unit=$('dist').selectedIndex&&pip>0?1:0
  const fmt=n=>Number(n.toFixed(8))
  editing={id:r.id,binding:feed.binding}
  editBox.hidden=false
  editBox.innerHTML=`<div class="row"><b>${t('ویرایش پوزیشن','Edit position')} #${r.id}</b>
- <select id="editUnit"><option>USD / oz</option><option>pip</option></select></div>
+ <select id="editUnit"><option>${t('دلار / اونس','USD / oz')}</option><option>${t('پیپ','Pips')}</option><option>${t('قیمت طلا','Gold price')}</option></select></div>
+ <div class="editEntry">${t('قیمت ورود','Entry price')} <strong dir="ltr">${r.entry}</strong></div>
  <div class="editValues"><label>SL<input id="editSL" type="number" step="any" required></label>
  <label>TP<input id="editTP" type="number" step="any" min="0" required></label>
  <label>${t('تریل','Trail')}<button id="editTrail" type="button"></button></label></div>
- <small>${t('فاصله از ورود · SL منفی یعنی استاپ در سود. ذخیره، سربه‌سر و خروج گروهی این پوزیشن را متوقف می‌کند.','Distances from entry · Negative SL locks profit. Saving cancels BE and group automation for this leg.')}</small>
+ <small id="editHelp"></small>
+ <small>${t('ذخیره، سربه‌سر و خروج گروهی این پوزیشن را متوقف می‌کند.','Saving cancels BE and group automation for this leg.')}</small>
  <p id="editError" role="status"></p><div class="grid"><button id="applyEdit">${t('اعمال تغییرات','Apply')}</button><button id="exitEdit">${t('انصراف','Cancel')}</button></div>`
- $('editUnit').selectedIndex=Number($('dist').selectedIndex&&pip>0)
+ $('editUnit').selectedIndex=unit
  $('editUnit').options[1].disabled=!(pip>0)
- $('editSL').value=r.currentSL?fmt(d*(r.entry-r.currentSL)/scale):''
- $('editTP').value=r.currentTP?fmt(d*(r.currentTP-r.entry)/scale):0
+ const scale=()=>unit===1?pip:1
+ const read=(key,sign)=>{
+  const el=$(key)
+  if(el.value==='')return null
+  const n=el.valueAsNumber
+  if(unit===2||key==='editTP'&&n===0)return n
+  return fmt(r.entry+sign*d*n*scale())
+ }
+ const display=(sl,tp)=>{
+  $('editSL').value=sl==null?'':unit===2?sl:fmt(d*(r.entry-sl)/scale())
+  $('editTP').value=tp==null?'':unit===2||tp===0?tp:fmt(d*(tp-r.entry)/scale())
+  $('editHelp').textContent=unit===2?t('قیمت دقیق حدها را وارد کنید.','Enter exact gold prices.'):t('فاصله از ورود · SL منفی یعنی استاپ در سود.','Distances from entry · Negative SL locks profit.')
+  $('editError').textContent=''
+ }
+ display(r.currentSL||null,r.currentTP||0)
  $('editUnit').onchange=()=>{
-  const next=$('editUnit').selectedIndex?pip:1
-  for(const key of ['editSL','editTP'])if($(key).value!=='')$(key).value=fmt(v(key)*scale/next)
-  scale=next
+  const sl=read('editSL',-1),tp=read('editTP',1)
+  unit=$('editUnit').selectedIndex
+  display(sl,tp)
  }
  let trail=!!r.plan.trail
  const update=()=>{$('editTrail').setAttribute('aria-pressed',String(trail));$('editTrail').textContent=trail?t('روشن','On'):t('خاموش','Off')}
@@ -428,8 +451,8 @@ function startEdit(r){
    msg.textContent=t('پوزیشن تغییر کرده؛ ویرایش را دوباره باز کنید.','Position changed. Reopen editor.');return
   }
   if(!$('editSL').reportValidity()||!$('editTP').reportValidity())return
-  const sl=fmt(r.entry-d*v('editSL')*scale),tp=v('editTP')?fmt(r.entry+d*v('editTP')*scale):0
-  if(sl<=0||d*(live.current-sl)<=0||(!tp&&r.currentTP)||tp&&d*(tp-live.current)<=0){
+  const sl=read('editSL',-1),tp=read('editTP',1)
+  if(!Number.isFinite(sl)||!Number.isFinite(tp)||sl<=0||tp<0||d*(live.current-sl)<=0||(!tp&&r.currentTP)||tp&&d*(tp-live.current)<=0){
    msg.textContent=t('حدها نسبت به قیمت فعلی معتبر نیستند.','Invalid levels for the current price.');return
   }
   if(await command('edit',{id:r.id,sl,tp,trail,controlVersion:r.controlVersion||0}))finishEdit()
@@ -523,9 +546,9 @@ function positionCards(s){
    const pressed={be:!!r.bePending,edit:editing?.id===r.id,trail:!!(p.trail||p.auto&&p.override!==false&&!p.stage),auto:!!p.auto}
    const btn=(op,name)=>'<button aria-pressed="'+!!pressed[op]+'" data-op="'+op+'" data-id="'+r.id+'">'+name+'</button>'
    const trailLabel=r.manual?(document.documentElement.lang==='en'?'Manual · enable trail':'دستی · فعال کردن تریل'):p.waitTP1&&!p.stage&&(p.trail||p.auto&&p.override!==false)?'تریل در انتظار':p.trail?'تریل روشن':'تریل خاموش'
-   const level=(price,empty)=>price?f(price)+' <bdi>('+f(Math.abs(price-r.entry))+')</bdi>':empty
+   const level=(label,price,empty)=>'<div><span>'+label+'</span><strong dir="ltr">'+(price?f(price):empty)+'</strong>'+(price&&empty?'<bdi>('+f(Math.abs(price-r.entry))+')</bdi>':'')+'</div>'
    return '<div class="position '+tone(r.pnl)+'"><div class="row"><b>پوزیشن '+((p.i??index)+1)+' · '+r.lot+' لات</b><em>'+units(r.pnl)+'</em></div>'+
-    '<small>#'+r.id+' · ورود '+f(r.entry)+'</small><p>حد ضرر '+level(r.currentSL,'ندارد')+' · هدف '+level(r.currentTP,'باز')+'</p>'+
+    '<small>#'+r.id+'</small><div class="tradeLevels">'+level('قیمت ورود',r.entry,'')+level('SL',r.currentSL,'ندارد')+level('TP',r.currentTP,'باز')+'</div>'+
     '<div class="row">'+btn('be',r.bePending?tradeText('انتظار ','Waiting ')+f(r.bePending)+' $':'سربه‌سر')+btn('edit','ویرایش')+(p.group?btn('trail',trailLabel):'')+(p.second&&p.i?btn('auto',p.auto?'خودکار':'دستی'):'')+btn('close','بستن')+'</div></div>'
   }).join('')
   html.push('<article class="tradeCard"><div class="row"><b>'+heading+' · '+(first.buy?'خرید':'فروش')+'</b><bdi class="amount '+tone(total)+'">'+units(total)+'</bdi></div>'+
@@ -584,6 +607,8 @@ render=function(){
  $('balance').textContent=units(s.balance)
  $('broker').textContent=s.broker
  $('instrument').textContent=s.symbol
+ $('tradeSymbol').textContent=s.symbol
+ showTradeQuote(s)
  $('price').textContent=f(s.bid)
  $('spread').textContent='اسپرد '+f(s.spread)+' دلار'
  $('count').textContent=new Set(active.map(r=>r.plan.group||r.id)).size+' معامله · '+active.length+' پوزیشن'

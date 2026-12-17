@@ -20,6 +20,8 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         feed.rows=[r]
         await doTrade('123','edit')
         if(v('editSL')!==40||v('editTP')!==100)throw Error('pip')
+        $('editUnit').selectedIndex=2;$('editUnit').onchange()
+        if(v('editSL')!==r.currentSL||v('editTP')!==r.currentTP)throw Error('absolute')
         $('editUnit').selectedIndex=0;$('editUnit').onchange()
         if(v('editSL')!==4||v('editTP')!==10)throw Error('usd')
         request=null
@@ -30,6 +32,19 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         $('editSL').value=3;$('editTP').value=7;$('editTrail').click()
         await $('applyEdit').onclick()
         if(!request.trail||request.sl!==3000-d*3||request.tp!==3000+d*7)throw Error('edit')
+        await doTrade('123','edit')
+        $('editUnit').selectedIndex=2;$('editUnit').onchange()
+        $('editSL').value=3000+d*.5;$('editTP').value=3000+d*6.75
+        $('editUnit').selectedIndex=1;$('editUnit').onchange()
+        if(v('editSL')!==-5||v('editTP')!==67.5)throw Error('profit stop')
+        $('editUnit').selectedIndex=2;$('editUnit').onchange()
+        await $('applyEdit').onclick()
+        if(request.sl!==3000+d*.5||request.tp!==3000+d*6.75)throw Error('price edit')
+        r.currentTP=0
+        await doTrade('123','edit')
+        $('editUnit').selectedIndex=2;$('editUnit').onchange()
+        if(v('editTP')!==0)throw Error('released TP')
+        $('exitEdit').click()
         feed.nativeMode=true;feed.nativeVersion=0;request=null
         await doTrade('123','be')
         if(request||!tradeNotice.textContent.includes('ABEngine111'))throw Error('version guard')
