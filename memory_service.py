@@ -1,5 +1,6 @@
 """Lightweight collection on a serial background queue. Training uses the lab subprocess."""
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from learning import collect,status,due,score,SOURCES
@@ -20,12 +21,31 @@ class Memories:
         self.job=None
         self.checked={}
         self.turn=0
+        self.quotes={}
+        self.tick_ms={}
+        self.retry_points={}
+
+    def quote(self,folder,ms,bid,ask):
+        if not ms or ms<=self.tick_ms.get(folder,0) or not ask>=bid>0:return
+        self.tick_ms[folder]=ms
+        if folder not in self.quotes:self.quotes[folder]=deque(maxlen=256)
+        self.quotes[folder].append((ms,bid,ask))
+
+    def drain(self):
+        if self.pending:self.pending.result(timeout=5)
+        for folder in set(self.quotes)|set(self.retry_points):
+            points=self.retry_points.get(folder,[])+list(self.quotes.get(folder,()))
+            if points:collect(folder,[],None,points=points)
+        self.retry_points.clear()
+        self.quotes.clear()
 
     def idle(self):
         return not self.pending or self.pending.done()
 
     def flush(self):
-        if self.pending:self.pending.result(timeout=3)
+        self.drain()
+        self.tick_ms.clear()
+        self.quotes.clear()
         self.job=None
         self.checked.clear()
         self.observed.clear()
@@ -53,6 +73,7 @@ class Memories:
 
     def record(self,e,state,lab,free):
         folder=e.storage
+        self.quote(folder,state['tickMs'],state['bid'],state['ask'])
         if not self.idle():return
         groups=[]
         changes={}
@@ -64,7 +85,8 @@ class Memories:
                 changes[key]=version
         tick=(state['tickMs']//1000,state['bid'],state['ask'])
         signal=self.signals.pop(folder,None)
-        self.pending=self.pool.submit(self.write,folder,deepcopy(groups),tick,signal,self.context.get(folder),changes)
+        points=(self.retry_points.pop(folder,[])+list(self.quotes.pop(folder,())))[-256:]
+        self.pending=self.pool.submit(self.write,folder,deepcopy(groups),tick,signal,self.context.get(folder),changes,points)
         if self.job and self.job.done():
             try:self.messages[self.training]=self.job.result()
             except Exception:self.messages[self.training]='failed'
@@ -82,12 +104,14 @@ class Memories:
                 self.start(folder,source,lab,True)
                 break
 
-    def write(self,folder,groups,tick,signal,context,changes):
+    def write(self,folder,groups,tick,signal,context,changes,points):
         try:
-            collect(folder,groups,tick,signal,context)
+            collect(folder,groups,tick,signal,context,points)
             self.last.update(changes)
             self.error=False
-        except Exception:self.error=True
+        except Exception:
+            self.retry_points[folder]=points
+            self.error=True
 
     def start(self,folder,source,lab,auto=False):
         if lab.busy() or self.job and not self.job.done():raise ValueError('Busy')
@@ -99,6 +123,7 @@ class Memories:
     def handle(self,e,data,lab,free):
         folder=e.storage
         source=data['source']
+        data=dict(data,_clock=self.tick_ms.get(folder))
         action=data.get('action','status')
         if source not in SOURCES:raise ValueError('source')
         if action=='train':

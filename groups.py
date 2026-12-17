@@ -43,6 +43,8 @@ def grouped(rows,db,folder):
                  events=sorted([dict(ev,ticket=p['id']) for p in legs for ev in p.get('events',[])],key=lambda x:x['at']),
                  members=[{k:p.get(k) for k in ('id','time','entry','sl','tp','lot','current','pnl','end')} for p in legs],
                  hasExit=paths(folder,first['id'])[1].is_file())
+        out['startMs']=min(p.get('timeMs') or p['time']*1000 for p in legs)
+        out['endMs']=max(p.get('endMs') or p['end']*1000 for p in legs) if closed else None
         for field in ('sl','tp'):
             if len({p[field] for p in legs})>1:out[field]=None
         result.append(out)

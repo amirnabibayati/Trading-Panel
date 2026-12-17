@@ -115,6 +115,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(json.dumps(lab.handle(e,data,reviewer)).encode())
                 if op=='quote':
                     tick=e.quote()
+                    memories.quote(e.storage,tick.time_msc,tick.bid,tick.ask)
                     return self.reply(json.dumps(dict(bid=tick.bid,ask=tick.ask,tickMs=tick.time_msc)).encode())
                 if op=='reviewSignal':
                     signal=reviewer.indicator.poll(e,data,root,reviewer.settings(data))
@@ -246,4 +247,5 @@ while True:
                 try:e.manage(p,r)
                 except Exception as ex:error=str(ex)
     except Exception as ex:error=str(ex)
-e.m.shutdown()
+try:memories.drain()
+finally:e.m.shutdown()

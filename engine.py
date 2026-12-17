@@ -77,7 +77,7 @@ def send(req,dry=False,guard=None):
 def attach(p,plan=None):
     key=str(p.identifier)
     if key not in db:
-        db[key]=dict(id=key,expected=levels(p),entry=p.price_open,sl=p.sl,tp=p.tp,lot=p.volume,buy=p.type==0,time=p.time,plan=plan or {},notes=['']*4)
+        db[key]=dict(id=key,expected=levels(p),entry=p.price_open,sl=p.sl,tp=p.tp,lot=p.volume,buy=p.type==0,time=p.time,timeMs=getattr(p,'time_msc',0),plan=plan or {},notes=['']*4)
         save()
     return db[key]
 def edit(p,sl,tp,source="Panel automation"):
@@ -267,7 +267,7 @@ def snapshot():
                 deals=m.history_deals_get(position=int(k))
                 if not deals or deals[-1].entry not in (1,3):continue
                 reason={m.DEAL_REASON_SL:'Stop loss',m.DEAL_REASON_TP:'Take profit'}.get(deals[-1].reason,'Closed')
-                r.update(exitReason=reason,end=deals[-1].time,current=deals[-1].price,pnl=round(sum(x.profit+x.commission+x.swap+x.fee for x in deals),2))
+                r.update(exitReason=reason,endMs=getattr(deals[-1],'time_msc',0),end=deals[-1].time,current=deals[-1].price,pnl=round(sum(x.profit+x.commission+x.swap+x.fee for x in deals),2))
                 save()
             out.append(r)
     return dict(mode=selected,symbol=symbol,broker=a.company,balance=a.balance,enabled=enabled,tickMs=tick.time_msc,ask=tick.ask,bid=tick.bid,spread=round(tick.ask-tick.bid,2),rows=out,risk=risk(ps),floating=a.profit,net=round(a.equity-base,2))

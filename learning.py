@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 import json,sqlite3,time
 from news_ai import session,now
 from research import stats
+import price_paths as paths
 
 SOURCES=('journal','market')
 MODES=('off','manual','daily','weekly','count')
@@ -17,6 +18,7 @@ def store(folder,source):
             db.execute('CREATE INDEX IF NOT EXISTS completed ON samples(finish)')
             db.execute('CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY, created INTEGER, model TEXT, report TEXT)')
             db.execute('CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY,data TEXT)')
+            paths.setup(db)
             row=db.execute('SELECT data FROM config WHERE id=1').fetchone()
             cfg=json.loads(row[0]) if row else dict(mode='manual',count=50,active=0,pending=0,previous=None,seen=0)
             before=cfg.copy()
@@ -26,9 +28,10 @@ def store(folder,source):
 def put(db,key,start,end,pnl,data):
     db.execute('REPLACE INTO samples VALUES(?,?,?,?,?)',(key,start,end,pnl,json.dumps(data,ensure_ascii=False)))
 
-def collect(folder,groups,tick,signal=None,context=None):
-    if groups:
-        with store(folder,'journal') as (db,_):
+def collect(folder,groups,tick,signal=None,context=None,points=None):
+    if points is None:points=[(tick[0]*1000,*tick[1:])] if tick else []
+    if groups or points:
+        with store(folder,'journal') as (db,cfg):
             for g in groups:
                 key=str(g['number'])
                 old=db.execute('SELECT data FROM samples WHERE id=?',(key,)).fetchone()
@@ -42,14 +45,27 @@ def collect(folder,groups,tick,signal=None,context=None):
                 if not g.get('end'):
                     for k,fn in [('high',max),('low',min)]:
                         data[k]=fn(data.get(k,g['pnl']),g['pnl'])
+                    paths.begin(db,key,g.get('startMs') or g['time']*1000)
+                else:
+                    end=g.get('endMs') or g['end']*1000
+                    if points and points[0][0]<=end+cfg.get('postMinutes',paths.DEFAULT_MINUTES)*60000:
+                        paths.begin(db,key,g.get('startMs') or g['time']*1000)
+                    paths.finish(db,key,end,cfg)
                 put(db,key,g['time'],g.get('end'),g['pnl'],data)
-    if not tick:return
+            paths.append(db,points)
+    if not tick:
+        if points:
+            with store(folder,'market') as (db,_):paths.append(db,points)
+        return
     t,bid,ask=tick
-    with store(folder,'market') as (db,_):
+    current_ms=points[-1][0] if points else t*1000
+    with store(folder,'market') as (db,cfg):
         for key,start,raw in db.execute('SELECT id,start,data FROM samples WHERE finish IS NULL').fetchall():
             a=json.loads(raw)
             if t<=a['last']:continue
+            paths.begin(db,key,max(start*1000,current_ms))
             if t-a['last']>30 or t-start>86400:
+                paths.finish(db,key,a['last']*1000,cfg,invalid=True)
                 db.execute('UPDATE samples SET finish=?,pnl=NULL WHERE id=?',(t,key))
                 continue
             a['last']=t
@@ -62,6 +78,7 @@ def collect(folder,groups,tick,signal=None,context=None):
                     leg['at']=t
             done=all('exit' in leg for leg in a['legs'])
             pnl=round(sum(leg['exit'] for leg in a['legs'])*100*a['lot'],2) if done else None
+            if done:paths.finish(db,key,current_ms,cfg)
             put(db,key,start,t if done else None,pnl,a)
         if signal and signal['state']=='aligned' and 0<=t-signal['brokerTime']<=5:
             key=':'.join(str(signal[k]) for k in ('symbol','base','candle','d'))
@@ -69,7 +86,9 @@ def collect(folder,groups,tick,signal=None,context=None):
                 data=dict(context=signal,side=signal['d'],last=t,price=ask if signal['d']==1 else bid,
                           high=0,low=0,lot=float(signal['lot']),
                           legs=[dict(s=float(l['s']),t=float(l['t'])) for l in signal['legs']])
+                paths.begin(db,key,current_ms)
                 put(db,key,t,None,None,data)
+        paths.append(db,points)
 
 def model(db,v):
     if not v:return {}
@@ -174,7 +193,9 @@ def status(folder,source,action='status',args=None):
     with store(folder,source) as (db,c):
         if action=='save':
             if args['modeName'] not in MODES or type(args['threshold'])!=int or not 1<=args['threshold']<=10000:raise ValueError('schedule')
-            c.update(mode=args['modeName'],count=args['threshold'])
+            minutes=args.get('postMinutes',c.get('postMinutes',paths.DEFAULT_MINUTES))
+            if type(minutes)!=int or not 0<=minutes<=1440:raise ValueError('0–1440 min')
+            c.update(mode=args['modeName'],count=args['threshold'],postMinutes=minutes)
         elif action in ('accept','reject','rollback','restore','prune'):
             v=c['pending']
             if args.get('active')!=c['active'] or args.get('pending')!=v or args.get('confirmed') is not True:
@@ -211,6 +232,8 @@ def status(folder,source,action='status',args=None):
         total=count(db)
         history=ancestors(db,c['active'])
         newer=db.execute('SELECT COUNT(*) FROM versions WHERE id>?',(c['active'],)).fetchone()[0]
-        return dict(**c,history=history,newer=newer,total=total,fresh=max(0,total-c['seen']),
+        settings=dict(c)
+        settings.setdefault('postMinutes',paths.DEFAULT_MINUTES)
+        return dict(**settings,following=paths.tracking(db,(args or {}).get('_clock')),history=history,newer=newer,total=total,fresh=max(0,total-c['seen']),
                     opened=db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NULL').fetchone()[0],
                     last=last[0] if last else 0,created=last[1] if last else None,report=json.loads(last[2]) if last else None)

@@ -42,7 +42,7 @@ def analyze(folder,source,version,provider,en,metrics):
         '. Use only supplied aggregate evidence. No orders, code or automatic changes. '
         'Explain 4 USD/oz stops, automated SL timing, +1 lock, TP removal on leg 3, 2 vs 3 legs. '
         'Give testable settings hypotheses and additions or simplifications to panel and assistant. '
-        'Never claim optimal settings or causal improvements. Missing post-exit ticks and alternative paths: '
+        'Never claim optimal settings or causal improvements. This aggregate report does not include recorded price paths or simulated alternatives: '
         'cannot infer early trailing or later target hits. Management cohorts overlap, USD mean per group, '
         'stop4andSL means a group with some initial 4 stop and any SL exit. '
         'Market samples are fixed simulated, excluding fees and trailing. Source '+source+

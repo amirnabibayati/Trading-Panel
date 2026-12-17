@@ -14,10 +14,13 @@
   <label>${t('برنامه آموزش','Training schedule')}<select id="learnMode">
   ${[['manual','دستی','Manual'],['daily','روزانه','Daily'],['weekly','هفتگی','Weekly'],['count','تعداد نمونه جدید','New sample count'],['off','فقط ذخیره','Record only']].map(([v,f,e])=>'<option value="'+v+'">'+t(f,e)+'</option>').join('')}
   </select></label>
+  <label>${t('ثبت قیمت پس از خروج نهایی (دقیقه)','Record quotes after final exit (minutes)')}<input id="learnPost" type="number" min="0" max="1440" step="1" value="15"></label>
+  <small>${t('۰ تا ۱۴۴۰ دقیقه · صفر فقط ثبت پس از خروج را خاموش می‌کند. برای خروج‌های بعدی همین حافظه اعمال می‌شود. پنل باید باز و متصل باشد.','0–1440 min · Zero disables only post-exit capture. Applies to future exits in this memory. Keep the panel open and connected.')}</small>
+  <p id="pathCount"></p>
   <input id="learnN" type="number" min="1" max="10000" value="50" hidden>
   <small>${t('آموزش زمان‌بندی‌شده فقط با پنل باز، داده جدید و بدون پوزیشن باز انجام می‌شود. حداقل ۲۰ نمونه آموزش و ۱۰ نمونه ارزیابی لازم است.','Scheduled training requires a running panel, new data and no open positions. Minimum 20 training and 10 evaluation samples.')}</small>
   <div class="grid">
-  <button type="button" id="learnSave">${t('ذخیره برنامه','Save schedule')}</button>
+  <button type="button" id="learnSave">${t('ذخیره برنامه و زمان ثبت','Save schedule and duration')}</button>
   <button type="button" id="learnTrain">${t('شروع یادگیری','Train now')}</button>
   </div>
   <p id="learnMsg" role="status"></p>
@@ -44,7 +47,7 @@
   $('learnSource').value=source
   $('learnSource').onchange=e=>{source=e.target.value;build();request()}
   $('learnMode').onchange=()=>{dirty=true;$('learnTrain').disabled=true;$('learnN').hidden=$('learnMode').value!=='count'}
-  $('learnN').oninput=()=>dirty=true
+  $('learnPost').oninput=$('learnN').oninput=()=>{dirty=true;$('learnTrain').disabled=true}
   $('learnCompare').onclick=()=>request('compare')
   for(const a of ['Save','Train','Accept','Reject','Rollback','Restore','Prune']){
    $('learn'+a).onclick=()=>request(a.toLowerCase())
@@ -54,7 +57,8 @@
  function render(s){
   current=s
   const ver=n=>n?'v'+n:t('بدون فیلتر','Unfiltered')
-  if(!dirty){$('learnMode').value=s.mode;$('learnN').value=s.count;$('learnN').hidden=s.mode!=='count'}
+  $('pathCount').textContent=t('در حال ثبت پس از خروج · ','Recording after exit · ')+(s.following||0)
+  if(!dirty){$('learnPost').value=s.postMinutes;$('learnMode').value=s.mode;$('learnN').value=s.count;$('learnN').hidden=s.mode!=='count'}
   $('learnInfo').textContent=t('تکمیل‌شده ','Completed ')+s.total+t(' · باز ',' · Open ')+s.opened+t(' · جدید ',' · New ')+s.fresh+
    t(' · فعال ',' · Active ')+ver(s.active)+(s.pending?t(' · منتظر تأیید ',' · Pending ')+ver(s.pending):'')+
    (s.created?t(' · آخرین آموزش ',' · Last trained ')+new Date(s.created*1000).toLocaleString():'')
@@ -116,7 +120,7 @@
    show('removed3','حذف خودکار هدف سوم','Automatic third TP removal')
    lines.push(t('گروه‌های دارای سابقه خروج ثبت‌شده ','Groups with exit logs ')+(a.tracked?.n||0))
   }else lines.push(t('شبیه‌سازی با حد ثابت، بدون تریل و کارمزد.','Fixed simulated exits without trailing or fees.'))
-  lines.push(t('گروه‌ها همپوشانی دارند. برای تشخیص تریل زودهنگام یا رسیدن به هدف بعد از استاپ، ثبت مسیر قیمت و بازپخش لازم است.','Cohorts overlap. Early trailing and post-stop target hits require price path capture and replay.'))
+  lines.push(t('گروه‌ها همپوشانی دارند. برای بررسی خروج زودهنگام، مسیرهای ثبت‌شده باید جداگانه بازپخش شوند.','Cohorts overlap. Assessing early exits requires separate replay of recorded paths.'))
   const names={stop4:t('استاپ ۴ دلاری','$4 stop'),autoSL:t('استاپ خودکار','auto SL'),lock1:t('قفل یک دلار','$1 lock'),removed3:t('حذف هدف سوم','TP3 removal')}
   const weak=Object.keys(names).filter(k=>a[k]?.n>=10&&a[k].mean<0).map(k=>names[k])
   lines.push(weak.length?t('برای آزمون بعدی، گروه‌های با میانگین منفی را با ریسک یکسان مقایسه کنید.','Next test: compare negative cohorts at equal risk.')+' '+weak.join(' · '):
@@ -124,7 +128,13 @@
   $('managementData').textContent=lines.join('\n')
  }
  async function request(action='status'){
+  if(loading&&action==='save'){
+   const session=account,selected=source
+   setTimeout(()=>{if(session===account&&source===selected&&dirty)request('save')},150)
+   return
+  }
   if(loading||!feed?.binding||feed.binding!==account)return
+  if(action==='save'&&(!$('learnPost').value||!$('learnPost').reportValidity())){if(!$('learnPost').value)$('learnMsg').textContent=t('مدت ثبت را وارد کنید','Enter a duration');return}
   const key=account,src=source,s=current
   const confirmed=['accept','reject','rollback','restore','prune'].includes(action)
   const target=action==='rollback'?Number($('learnTarget').value):s?.forward?.[0]
@@ -142,12 +152,13 @@
   }
   loading=true
   try{
-   const r=await api('learning',{source:src,action,confirmed,active:s?.active,pending:s?.pending,target,last:s?.last,newer:s?.newer,compared:comparison,modeName:$('learnMode').value,threshold:+$('learnN').value})
+   const r=await api('learning',{source:src,action,confirmed,active:s?.active,pending:s?.pending,target,last:s?.last,newer:s?.newer,compared:comparison,modeName:$('learnMode').value,postMinutes:+$('learnPost').value,threshold:+$('learnN').value})
    if(feed?.binding!==key||src!==source)return
    if(action==='compare')comparison=r.last
    if(action==='save')dirty=false
    if(confirmed)comparison=0
    render(r)
+   if(action==='save')$('learnMsg').textContent=t('ذخیره شد ✓','Saved ✓')
   }catch(e){$('learnMsg').textContent=e.message}
   finally{loading=false}
  }
