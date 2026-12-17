@@ -1,0 +1,81 @@
+:root{color-scheme:dark;--mint:#55e2bf;--line:#273851}
+body{background:radial-gradient(ellipse at 90% 0%,#152c42,transparent 380px),#090f1b;color:#edf4ff;min-height:100vh}
+body,button,input,select,textarea{font-family:"Segoe UI",Tahoma,sans-serif}
+main{padding:16px 18px}header{padding:4px 0 0;margin-bottom:14px}
+header strong{font-size:17px;font-weight:650}header strong:before{content:"";display:inline-block;width:11px;height:17px;background:linear-gradient(150deg,#55e2bf,#3391ee);transform:skew(-16deg);margin-right:9px;vertical-align:-2px;border-radius:3px}
+nav{padding:4px;gap:2px;background:#0b1524;border-radius:14px;border:1px solid var(--line)}
+nav button{border:0;border-radius:10px;font-size:13px;padding:8px 0}
+nav button.active,.tabs button.active{background:#203952;color:#85e6d3}
+article,.account{background:#111d2e;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 16px #02091544;padding:15px}
+.account{padding:10px 12px;gap:8px 14px;background:#101b2c99}
+.account strong{color:#d6e8fa!important;font-size:11px}
+#dashboard{background:linear-gradient(135deg,#172b43,#101b2b)}
+#dashboard.gain,.gain{background:#0d47377d;border-color:#20755c}
+#dashboard.loss,.loss{background:#60263880;border-color:#924458}
+#dashboard .row{padding:6px 0}#price{color:#f7ce87;font:600 30px "Segoe UI"}
+small,label,p,footer{font-size:13px;color:#a8bed6}hr{border-color:var(--line)}
+button{border-radius:10px;background:#20354e;border-color:#304965;font-size:13px}
+.buy,.sell{font-size:19px;border:0;padding:13px;background:linear-gradient(115deg,#39cfac,#6be4bd)}
+.sell{background:linear-gradient(115deg,#ff718e,#ff98a2)}
+.real{background:#682838;color:#ffced8}.demo{background:#103f39;color:#72eecf}
+#msg{padding:9px;font-size:13px;background:#342b1e;border-radius:9px;margin-top:8px}
+input,select,textarea{background:#0a1525;border:1px solid #2a425f;color:#f1f5ff;border-radius:9px}
+textarea{width:100%;resize:vertical;padding:10px;margin-bottom:8px}
+#trades button,#cards article>button{width:100%;margin-top:8px}
+footer{text-align:center;font-size:11px;padding-top:8px}
+.accountMode{background:#582331;border:1px solid #c54b64;color:#ffadba;font-size:15px;padding:12px}
+.accountMode::before{content:"○ ";font-weight:bold}
+.accountMode[aria-pressed=true]{background:#126047;border-color:#42d99b;color:#b8ffe0}
+.accountMode[aria-pressed=true]::before{content:"✓ "}
+.chartGroup{margin:14px 0}
+.chartSlot{border:1px dashed #466384;border-radius:13px;margin:10px 0;padding:12px}
+.chartSlot:focus-within{outline:2px solid #45d7ae}
+.chartSlot b{font-size:13px;color:#f5ca84}
+.shot{display:grid;place-items:center;min-height:75px;border-radius:9px;overflow:hidden;background:#0a1422;color:#adc2d7;font-size:12px;cursor:pointer;margin:10px 0}
+.shot img{display:block;width:100%;height:auto}
+.chartSlot small{color:#76e4c4}
+.chartSlot button+button{color:#ffa3af}
+#exitNotice{border-color:#e3b764;background:#302618;color:#ffe1ab}
+#exitNotice .row{margin-top:10px}
+#photoNow,#exitPhoto:not(:disabled){background:#145046;color:#86f5da}
+#exitChoice{font-size:12px}
+#snapBefore,#exitPhoto{flex:1}
+#memberRows{padding:10px;margin-bottom:12px;background:#0b1524;border-radius:10px}
+#quoteBar{margin:10px 0;padding:0 3px 8px;border-bottom:1px solid var(--line)}
+#quoteBar #price{font-size:25px}
+#home>.grid{margin:8px 0}
+#sessionBar{padding:0 5px}
+#home>.account{margin-bottom:0}
+#home #dashboard{margin:12px 0;padding:9px 14px}
+#dates:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#archiveState{display:block;color:#78d5ba;font-size:12px;margin-top:12px}
+#trades button{padding:10px;text-align:right}
+#trades small{font-size:11px}
+#prefsBox{margin:10px 0;gap:12px}
+#prefsStatus{color:#8ed6c4;font-size:12px}
+#savePrefs{white-space:nowrap;flex-shrink:0;padding:7px 10px}
+.historyLine{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px}
+#trades .quickPdf{background:#193345;color:#8eead8;border-color:#326257;direction:ltr;text-align:center;padding:6px}
+#editor article{position:relative}
+#editor h3{padding-left:72px}
+.closeJournal{position:absolute;top:10px;left:12px;padding:5px 8px}
+.tradeCard .amount{font:600 16px Consolas;padding:4px 8px;border-radius:8px}
+.tradeCard .gain{color:var(--plus)}
+.tradeCard .loss{color:var(--minus)}
+.tradeCard .position{margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:11px;color:inherit}
+.tradeCard .position .row{flex-wrap:wrap;gap:4px}
+.tradeCard .position button{flex:auto}
+.tradeCard .finished{border-bottom:1px solid var(--line);padding:7px 0;font-size:12px}
+.tradeCard .path{list-style:none;padding:0 12px 0 0;margin:14px 0;border-right:2px solid var(--line);font-size:13px}
+.path li{position:relative;margin:6px 0;line-height:1.75}
+.path li:before{content:'✓';position:absolute;right:-21px;top:3px;display:grid;place-items:center;width:16px;height:16px;background:#117057;color:#fff;border-radius:50%;font-size:10px}
+.path .next:before,.path .now:before{content:'●';background:#936119}
+.path .warn:before{content:'!';background:#b12747}
+.path .next,.path .now{color:var(--amber)}
+.path .warn{color:var(--minus)}
+.groupTools{margin-top:12px}
+.groupTools button{flex:1}
+
+#editor textarea{font:700 18px/1.65 Tahoma,sans-serif;text-align:center}
+
+html:not([data-journal-photos="on"]) :is(#photoActions,#exitChoice,#discard,#captureState,#exitNotice,.chartGroup,.groupTools [data-op="group"]){display:none!important}

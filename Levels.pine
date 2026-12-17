@@ -1,0 +1,15 @@
+//@version=6
+indicator("Aurum | Manual gold levels", overlay=true)
+entry = input.price(3000.0, "Select MT5 fill price", confirm=true)
+side = input.string("Buy", "Side", options=["Buy","Sell"])
+d = side == "Buy" ? 1 : -1
+sl = input.float(4.0, "SL distance", minval=0.01)
+t1 = input.float(5.0, "TP1 distance", minval=0.01)
+t2 = input.float(10.0, "TP2 distance", minval=0.01)
+t3 = input.float(15.0, "TP3 distance", minval=0.01)
+runner = input.bool(false, "Hide TP3 (runner)")
+plot(entry, "Entry", color.orange, 2)
+plot(entry-d*sl, "SL", color.red, 2)
+plot(entry+d*t1, "TP1", color.teal)
+plot(entry+d*t2, "TP2", color.green)
+plot(runner ? na : entry+d*t3, "TP3", color.aqua)

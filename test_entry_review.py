@@ -1,0 +1,58 @@
+from entry_review import Reviewer,assess
+from types import SimpleNamespace as NS
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from unittest.mock import patch
+import time
+
+def bars(symbol,frame,offset,n):
+    assert offset==1
+    return [dict(high=2901+i,low=2899+i,close=2900+i,time=int(time.time())-300) for i in range(n)]
+m=NS(TIMEFRAME_M5=5,TIMEFRAME_M15=15,TIMEFRAME_H1=60,TIMEFRAME_H4=240,
+     copy_rates_from_pos=bars,symbol_info_tick=lambda s:NS(ask=3020.1,bid=3020,time=int(time.time())),
+     order_calc_profit=lambda side,s,lot,p,sl:-abs(sl-p)*lot*100)
+plan=dict(op="reviewStart",d=1,lot=.01,guard=True,cap=50,legs=[dict(s=4,t=t) for t in (5,10,15)])
+engine=NS(bound='demo',symbol='XAUUSD',live=lambda:{},risk=lambda p:0,m=m)
+def poll(b):
+    for _ in range(200):
+        if not b.busy():return b.handle(engine,dict(op='reviewPoll'),{})
+        time.sleep(.01)
+    raise AssertionError('timeout')
+with TemporaryDirectory() as tmp,patch('entry_review.news',return_value=[]),patch('entry_review.run_model',return_value='OK') as model:
+    folder=Path(tmp)
+    b=Reviewer(folder)
+    b.settings(dict(op='reviewSave',enabled=True,maxCalls=1))
+    b.handle(engine,plan,{})
+    result=poll(b)['result']
+    assert result['risk']==12 and result['state']=='aligned' and result['frames']['M5']['atr']==2
+    assert assess(m,'XAUUSD',dict(plan,d=-1),folder,0)['state']=='risk'
+    assert 'cap' in assess(m,'XAUUSD',plan,folder,40)['flags']
+    assert not model.called
+    req=dict(op='reviewExplain',id=result['id'])
+    b.handle(engine,req,{})
+    assert poll(b)['result']['explanation']=='OK'
+    assert b.handle(engine,req,{})['used']==1 and model.call_count==1
+    b=Reviewer(folder)
+    b.handle(engine,plan,{})
+    req['id']=poll(b)['result']['id']
+    assert b.handle(engine,req,{})['error']=='limit'
+    b.result['stamp']-=61
+    assert b.handle(engine,req,{})['error']=='expired'
+    assert not hasattr(m,'order_send')
+print('PASS read-only buy/sell, risk, expiry, AI cache and daily limit')
+
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    b=Reviewer(folder)
+    opts=dict(op='reviewSave',provider='off',enabled=True,maxCalls=3,detail='short',frames=['M5','H1'],checkATR=False,validity=120,newsMinutes=0,useBrief=False)
+    b.settings(opts)
+    b=Reviewer(folder)
+    b.handle(engine,plan,{})
+    r=poll(b)['result']
+    assert list(r['frames'])==['M5','H1'] and r['detail']=='short' and r['validity']==120
+    assert b.handle(engine,dict(op='reviewExplain',id=r['id']),{})['error']=='disabled'
+    for k,v in [('frames',[]),('validity',-1),('detail','invalid'),('newsMinutes',-1)]:
+        try:b.settings(dict(opts,**{k:v}))
+        except ValueError:pass
+        else:raise AssertionError(k)
+print('PASS saved review options, local-only and input checks')
