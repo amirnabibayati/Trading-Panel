@@ -210,10 +210,9 @@ class Briefing:
                 if mode=='six' and last:
                     result=max(result,datetime.fromtimestamp(last,TZ)+timedelta(hours=6))
                 return result
-            auto=mode in ('six','daily','weekly')
             eligible=mode!='off' and not self.busy and active and stamp>=due()
             waiting=eligible and market_ready is not None and not market_ready()
-            if eligible and not waiting and (op=='aiRun' or auto):
+            if eligible and not waiting and op=='aiRun':
                 last=stamp.timestamp()
                 used+=1
                 new=dict(self.data,error='',errorDay=day,errorProvider=provider)

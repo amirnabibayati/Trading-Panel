@@ -1,4 +1,5 @@
 from bridge import m
+from control import observe,levels,takeover,event
 from groups import numbers,key as journal_key
 import time, json, math, hashlib, secrets
 from pathlib import Path
@@ -61,30 +62,42 @@ def risk(ps):
         if r is None:return None
         total+=max(0,-r)
     return round(total,2)
-def send(req,dry=False):
+def send(req,dry=False,guard=None):
     check(account()[1],'مجوز معامله در ترمینال غیرفعال است')
     req.update(symbol=symbol,magic=magic)
     r=m.order_check(req)
     check(r and r.retcode==0,'بررسی بروکر: '+str(r.comment if r else m.last_error()))
     if dry:return
     check(account()[1],'توقف معامله')
+    if guard:guard()
     r=m.order_send(req)
     check(r and r.retcode==m.TRADE_RETCODE_DONE,'نتیجه درخواست را در متاتریدر بررسی کنید: '+str(r.comment if r else m.last_error()))
     return r
 def attach(p,plan=None):
     key=str(p.identifier)
     if key not in db:
-        db[key]=dict(id=key,entry=p.price_open,sl=p.sl,tp=p.tp,lot=p.volume,buy=p.type==0,time=p.time,plan=plan or {},notes=['']*4)
+        db[key]=dict(id=key,expected=levels(p),entry=p.price_open,sl=p.sl,tp=p.tp,lot=p.volume,buy=p.type==0,time=p.time,plan=plan or {},notes=['']*4)
         save()
     return db[key]
-def edit(p,sl,tp):
+def edit(p,sl,tp,source="Panel automation"):
     d=1 if p.type==0 else -1
     sl=round(sl,2)
     check(sl>0 and (not p.sl or d*(sl-p.sl)>=0),'عقب بردن حد ضرر ممنوع است')
     check(tp>=0,'هدف نامعتبر است')
-    current=live().get(str(p.identifier))
-    check(current and current.sl==p.sl and current.tp==p.tp,'پوزیشن تغییر کرد')
-    send(dict(action=m.TRADE_ACTION_SLTP,position=p.ticket,sl=sl,tp=round(tp,2)))
+    k=str(p.identifier)
+    r=db[k]
+    def guard():
+        ps=live()
+        pending=observe(db,ps,m,save)
+        current=ps.get(k)
+        check(current and current.ticket==p.ticket and levels(current)==levels(p),'پوزیشن تغییر کرد')
+        if source=='Panel automation':
+            check(not r.get('manual') and journal_key(r) not in pending,'کنترل دستی یا خروج نامشخص')
+    tp=round(tp,2)
+    send(dict(action=m.TRADE_ACTION_SLTP,position=p.ticket,sl=sl,tp=tp),guard=guard)
+    r['expected']=[sl,tp,p.volume]
+    event(r,source,levels(p),r['expected'])
+    save()
 def close(p):
     send(dict(action=m.TRADE_ACTION_DEAL,position=p.ticket,type=1-p.type,volume=p.volume,type_filling=m.ORDER_FILLING_FOK))
 def number(x):
@@ -139,7 +152,13 @@ def enter(data,dry=False):
         price=tick.ask if d>0 else tick.bid
         check(abs(price-entry)<=0.15,'قیمت تغییر کرد؛ ادامه گروه متوقف شد')
         check(risk(live())+abs(m.order_calc_profit(req['type'],symbol,lot,price,req['sl']))<=min(cap,budget+limit)+0.001,'ریسک تغییر کرد؛ ادامه گروه متوقف شد')
-        result=send(req)
+        def check_group():
+            if not i:return
+            active=live()
+            observe(db,active,m,save)
+            opened=[v for v in db.values() if journal_key(v)==group]
+            check(len(opened)==i and all(not v.get('manual') and v['id'] in active for v in opened),'تغییر گروه؛ ادامه ورود متوقف شد')
+        result=send(req,guard=check_group)
         p=live().get(str(result.order))
         check(p,'اجرا تأیید نشد؛ وضعیت را در ترمینال بررسی کنید')
         if not p.sl:
@@ -149,7 +168,7 @@ def enter(data,dry=False):
     return total
 def manage(p,r):
     plan=r['plan']
-    if not plan:return
+    if not plan or r.get("manual"):return
     d=1 if r['buy'] else -1
     price=p.price_current
     sl,tp=p.sl,p.tp
@@ -199,21 +218,35 @@ def action(data):
         notes=data['notes']
         check(len(notes)==4 and all(isinstance(t,str) and len(t)<=450 for t in notes),'یادداشت نامعتبر')
         r['groupNotes']=notes;save();return
-    p=live()[key]
+    ps=live()
+    pending=observe(db,ps,m,save)
+    p=ps[key]
     op=data['op']
+    if op in ('close','be','edit'):
+        takeover(db,r)
+        event(r,'Panel request '+op,levels(p),levels(p))
+        save()
     if op=='close':close(p)
     elif op=='be':
         be=number(data['be'])
         check(be<1,'سود جزئی باید زیر یک دلار باشد')
-        edit(p,p.price_open+(1 if p.type==0 else -1)*be/(100*p.volume),p.tp)
+        edit(p,p.price_open+(1 if p.type==0 else -1)*be/(100*p.volume),p.tp,"Panel BE")
     elif op=='edit':
-        edit(p,number(data['sl']),number(data['tp']))
+        edit(p,number(data['sl']),number(data['tp']),"Panel edit")
         if r['plan']:r['plan'].update(auto=False,trail=False);save()
     elif op in ('auto','trail'):
         plan=r['plan']
         check(plan and (op=='trail' or plan['second'] and plan['i']),'برای این پوزیشن برنامه گروهی وجود ندارد')
+        check(p.sl and journal_key(r) not in pending,'وضعیت پوزیشن را بررسی کنید')
+        check(data.get('controlVersion',0)==r.get('controlVersion',0),'وضعیت کنترل تغییر کرد؛ دوباره بررسی کنید')
+        if r.pop('manual',False):plan.pop('override',None)
+        event(r,'Toggle '+op,levels(p),levels(p))
         armed=op=='trail' and plan.get('waitTP1') and not plan['stage'] and plan['auto'] and plan.get('override',True)
-        plan[op]=not (plan[op] or armed)
+        if plan[op] or armed:
+            takeover(db,r)
+            save()
+            return
+        plan[op]=True
         if op=='trail':plan['override']=plan[op]
         save()
 def snapshot():
@@ -221,12 +254,14 @@ def snapshot():
     tick=quote()
     ps=live()
     for p in ps.values():attach(p)
+    pending=observe(db,ps,m,save)
     out=[]
     for k,r in reversed(list(db.items())):
         p=ps.get(k)
         if p:
             out.append(dict(r,currentSL=p.sl,currentTP=p.tp,pnl=round(p.profit+p.swap,2),current=p.price_current))
         else:
+            if journal_key(r) in pending and not r.get('end'):continue
             if not r.get('end'):
                 deals=m.history_deals_get(position=int(k))
                 if not deals or deals[-1].entry not in (1,3):continue

@@ -30,3 +30,4 @@ no-photos-preview.png
 calendar-cache.js
 .env*
 *.bundle
+performance.json

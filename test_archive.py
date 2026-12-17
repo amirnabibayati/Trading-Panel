@@ -9,9 +9,11 @@ g={'number':6,'members':[dict(id='1',lot=.01,entry=10,sl=8,tp=13,current=11,pnl=
 with TemporaryDirectory() as d:
  a=Archive()
  a.update(d,[g],0);a.job.result()
+ g['events']=[dict(at=1500,ticket='1',kind='External',before=[8,13,.01],after=[9,14,.01])]
  g.update(left=0,end=2000,pnl=3);g['notes'][0]='saved'
  a.update(d,[g],0);a.job.result()
  w=load_workbook(Path(d)/'Trading-History.xlsx').worksheets[0]
 
+ assert w.parent['رویدادها']['D4'].value=='External' and w.parent['رویدادها']['H4'].value==9
  assert w['M4'].value=='saved' and w['K4'].value==3 and w['A4'].value==6
  print('PASS archive save, update, reload and serials')

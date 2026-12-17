@@ -40,6 +40,7 @@ def grouped(rows,db,folder):
                  pnl=round(sum(p['pnl'] for p in legs),2),end=last.get('end') if closed else None,
                  current=last['current'] if closed else next(p['current'] for p in legs if not p.get('end')),
                  count=len(legs),left=sum(not p.get('end') for p in legs),rr=rr,
+                 events=sorted([dict(ev,ticket=p['id']) for p in legs for ev in p.get('events',[])],key=lambda x:x['at']),
                  members=[{k:p.get(k) for k in ('id','time','entry','sl','tp','lot','current','pnl','end')} for p in legs],
                  hasExit=paths(folder,first['id'])[1].is_file())
         for field in ('sl','tp'):
@@ -50,6 +51,7 @@ def grouped(rows,db,folder):
 def journal_state(engine):
     state=engine.snapshot()
     state['groups']=[enrich(r,engine.symbol) for r in grouped(state['rows'],engine.db,engine.storage)]
+    state['rows']=[{k:v for k,v in row.items() if k!='events'} for row in state['rows']]
     return state
 
 def ensure_exit(engine,id):

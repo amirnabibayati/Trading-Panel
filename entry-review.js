@@ -5,7 +5,7 @@
  $('quoteBar').nextElementSibling.insertAdjacentHTML('beforeend','<button type="button" id="reviewOpen" hidden>بررسی ورود</button>')
  $('aiSettings').insertAdjacentHTML('beforeend',`<article><h3>دستیار بررسی ورود</h3>
  <label><input id="reviewEnabled" type="checkbox"> فعال‌سازی دستیار و نمایش در خانه</label>
- <label>رنگ دکمه بررسی ورود<select id="reviewSignal"><option value="off">بدون رنگ</option><option value="python">Python</option><option value="combined">Python + Ollama</option></select></label>
+ <label>رنگ دکمه بررسی ورود<select id="reviewSignal"><option value="off">بدون رنگ</option><option value="python">Python</option></select></label>
  <small>سبز برای خرید، قرمز برای فروش و بی‌رنگ برای نبود تأیید. این نشانگر سفارش نمی‌فرستد.</small>
  <label>موتور دستیار ورود<select id="reviewProvider"><option value="off">Python · فقط محلی</option><option value="codex">Python + Codex</option><option value="ollama">Python + Ollama</option></select></label>
  <p>بررسی اولیه با پایتون انجام می‌شود. توضیح مدل فقط با درخواست شما اجرا می‌شود.</p>
@@ -134,6 +134,10 @@
   }else line(tr('ریسک ورود (دلار) ','Entry risk (USD) ')+r.risk)
   for(const key of r.flags)line('• '+tr(...warnings[key]))
   if(r.near?.length)line(r.near.join(' · '))
+  for(const [k,v] of Object.entries(r.learned||{})){
+   const name=k==='journal'?tr('ژورنال','Journal'):tr('شبیه‌سازی','Simulation')
+   line(name+' v'+v.version+' · '+tr('برآورد تاریخی ','Historical estimate ')+(v.usd==null?tr('نمونه کم','Limited data'):v.usd+' USD'))
+  }
   if(r.explanation)line(r.explanation,'p')
  }
  async function run(direction){
@@ -174,8 +178,8 @@
   button.title=tr('بدون پیشنهاد','No suggestion')
  }
  function allowed(){
-  return cfg?.enabled&&cfg.signal!=='off'&&connected&&feed?.binding&&feed.enabled&&
-   feed.mode===selectedMode&&!$('home').hidden&&!document.hidden&&!dialog.open&&!button.hidden
+  return cfg?.enabled&&cfg.signal!=='off'&&connected&&feed?.binding&&
+   feed.mode===selectedMode&&!dialog.open&&!button.hidden
  }
  function currentPlan(){
   const {legs,lot}=estimate()
@@ -197,7 +201,7 @@
    const s=await api('reviewSignal',plan)
    if(serial!==generation||!allowed()||key!==feed.binding)return
    if(s.busy){next=Date.now()+1500;return}
-   if(!s.direction||Date.now()/1000-s.stamp>20||feed.risk==null||
+   if(!feed.enabled||!s.direction||Date.now()/1000-s.stamp>20||feed.risk==null||
       Math.abs((s.direction>0?feed.ask:feed.bid)-s.price)>Math.max(.01,s.atr*.5)||
       (cfg.maxSpread>0&&feed.spread>cfg.maxSpread)){
     neutral();next=Date.now()+4000

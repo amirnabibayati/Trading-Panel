@@ -8,7 +8,7 @@ def reset(root,engine,capture,archive,confirmation):
     if capture.job or (archive.job and not archive.job.done()):
         raise ValueError('صبر کنید تا ذخیره فایل یا برش عکس تمام شود')
     root=Path(root).resolve()
-    files=[root/n for n in ('review-settings.json','news-ai.json','dark-journal.flag','journal-photos.flag','trader-name.txt','window-position.json')]
+    files=[root/n for n in ('performance.json','review-settings.json','news-ai.json','dark-journal.flag','journal-photos.flag','trader-name.txt','window-position.json')]
     journals=root/'journals'
     if journals.resolve()!=journals:raise ValueError('Invalid journal path')
     for folder in journals.iterdir():
@@ -23,7 +23,7 @@ def reset(root,engine,capture,archive,confirmation):
             if directory.resolve()!=directory:raise ValueError('Invalid photo path')
             if not directory.exists():continue
             for f in directory.iterdir():
-                if re.fullmatch(r'(?:state[.]json|settings[.]json|Trading-History[.]xlsx|Trade-[0-9]+[.](?:pdf|xlsx)|[0-9]+-(?:before|after)[.]jpg)',f.name):
+                if re.fullmatch(r'(?:(?:journal|market)[.]sqlite(?:-journal|-wal|-shm)?|learning[.]json|state[.]json|settings[.]json|Trading-History[.]xlsx|Trade-[0-9]+[.](?:pdf|xlsx)|[0-9]+-(?:before|after)[.]jpg)',f.name):
                     files.append(f)
     if any(f.resolve()!=f or (f.exists() and not f.is_file()) for f in files):
         raise ValueError('Invalid reset path')

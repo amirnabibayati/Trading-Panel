@@ -334,7 +334,8 @@ async function quickQuote(){
  if(document.hidden||$('home').hidden||!connected||busy||!feed?.binding||selectedMode!==feed.mode)return
  const binding=feed.binding
  try{
-  const tick=await api('quote')
+  const started=Date.now(),tick=await api('quote')
+  window.quoteRoundTrip=Date.now()-started
   if(connected&&feed.binding===binding&&selectedMode===feed.mode)applyQuote(feed,tick)
  }catch{
   if(feed?.binding===binding){
@@ -344,7 +345,7 @@ async function quickQuote(){
  }
 }
 async function quoteLoop(){
- try{await quickQuote()}finally{setTimeout(quoteLoop,200)}
+ try{await quickQuote()}finally{setTimeout(quoteLoop,window.quoteDelay||200)}
 }
 async function poll(){
  if(busy)return
@@ -373,7 +374,7 @@ enter=async function(d){
 function doTrade(id,op){
  const r=feed.rows.find(x=>x.id===id)
  if(!r||busy||!connected)return
- const args={id,be:v('be')}
+ const args={id,be:v('be'),controlVersion:r.controlVersion||0}
  if(op==='edit'){
   args.sl=Number(prompt('قیمت دقیق حد ضرر روی چارت طلا',r.currentSL))
   args.tp=Number(prompt('قیمت دقیق هدف روی چارت طلا؛ ویرایش، تریل و خروج خودکار را متوقف می‌کند',r.currentTP))
@@ -391,6 +392,7 @@ function tradePath(legs,enabled=true){
   if(gap>=0)upcoming.push({level,label,gap})
  }
  step('done','ورود انجام شد · '+remaining.length+' از '+legs.length+' پوزیشن باز')
+ if(remaining.some(l=>l.manual))step('now',document.documentElement.lang==='en'?'Manual control · automation paused on marked legs':'کنترل دستی · خودکارسازی پوزیشن‌های مشخص‌شده متوقف است')
  if(remaining.every(l=>l.currentSL>0))step('done','حد ضرر همهٔ پوزیشن‌های باز ثبت شده')
  else step('warn','هشدار: حد ضرر ثبت نشده است')
  for(const [i,r] of legs.entries()){
@@ -451,7 +453,7 @@ function positionCards(s){
    const p=r.plan
    if(r.end)return '<div class="row finished"><small>#'+r.id+' · بسته</small><bdi>'+units(r.pnl)+'</bdi></div>'
    const btn=(op,name)=>'<button data-op="'+op+'" data-id="'+r.id+'">'+name+'</button>'
-   const trailLabel=p.waitTP1&&!p.stage&&(p.trail||p.auto&&p.override!==false)?'تریل در انتظار':p.trail?'تریل روشن':'تریل خاموش'
+   const trailLabel=r.manual?(document.documentElement.lang==='en'?'Manual · enable trail':'دستی · فعال کردن تریل'):p.waitTP1&&!p.stage&&(p.trail||p.auto&&p.override!==false)?'تریل در انتظار':p.trail?'تریل روشن':'تریل خاموش'
    const level=(price,empty)=>price?f(price)+' <bdi>('+f(Math.abs(price-r.entry))+')</bdi>':empty
    return '<div class="position '+tone(r.pnl)+'"><div class="row"><b>پوزیشن '+((p.i??index)+1)+' · '+r.lot+' لات</b><em>'+units(r.pnl)+'</em></div>'+
     '<small>#'+r.id+' · ورود '+f(r.entry)+'</small><p>حد ضرر '+level(r.currentSL,'ندارد')+' · هدف '+level(r.currentTP,'باز')+'</p>'+
@@ -525,6 +527,13 @@ render=function(){
 function refreshMembers(r){
  if(!$('memberRows')||!r)return
  $('memberRows').innerHTML=r.members.map(p=>'<div class="row"><small>#'+p.id+' · '+p.lot+' لات</small><small>'+(p.end?'بسته':'باز')+' · '+units(p.pnl)+'</small></div>').join('')+'<p>حجم کل '+r.lot+' لات · '+units(r.pnl)+'</p>'
+ for(const ev of r.events||[]){
+  const el=document.createElement('small')
+  el.dir='ltr'
+  el.style.display='block'
+  el.textContent=new Date(ev.at*1000).toLocaleString()+' · #'+ev.ticket+' · '+ev.kind+' | SL / TP / Lot '+ev.before.join(' / ')+' → '+ev.after.join(' / ')
+  $('memberRows').append(el)
+ }
 }
 function extra(r){
  const when=new Date(r.time*1000)

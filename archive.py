@@ -54,7 +54,11 @@ def build(groups,mode):
         [16,36,25,25,19,12,22,10,12,14,18,16,42,38,38,42],f'{trader_name()}   •   {kind}   |   دفتر کل معاملات   •   '+stamp(time.time()))
     b=sheet(wb,'پوزیشن‌ها',['شماره معامله','شناسه MT5','نماد','جهت','زمان ورود','زمان خروج','لات','ورود','حد ضرر اولیه','هدف اولیه','قیمت جاری یا خروج','سود و زیان'],
         [16,22,19,12,25,25,13,16,18,18,21,17],'جزئیات اجرای هر معامله   |   '+kind+'   •   '+trader_name())
+    log=sheet(wb,'رویدادها',['شماره','پوزیشن','زمان','رویداد','SL قبلی','TP قبلی','لات قبلی','SL جدید','TP جدید','لات جدید'],
+              [15,22,25,30,16,16,16,16,16,16],'تاریخچه تغییرات')
     for r in sorted(groups,key=lambda g:g['number']):
+        for ev in r.get('events',[]):
+            append(log,[r['number'],ev['ticket'],stamp(ev['at']),ev['kind'],*ev['before'],*ev['after']],0)
         side='خرید' if r['buy'] else 'فروش'
         members=r['members']
         append(a,[r['number'],'، '.join(p['id'] for p in members),stamp(r['time']),stamp(r.get('end')),r['symbol'],side,r['session'],len(members),r['lot'],r['result'],r['pnl'],r['duration'],*r['notes']],11)
@@ -84,7 +88,7 @@ class Archive:
             self.job=None
         if not complete:return 'در انتظار تکمیل سابقه از متاتریدر'
         if not groups:return 'هنوز ورودی ثبت نشده است'
-        signature=(str(folder),trader_name(),tuple((r['number'],r['left'],r.get('end'),tuple(r['notes']),r['count'],r['pnl'] if r.get('end') else int(time.time()/60)) for r in groups))
+        signature=(str(folder),trader_name(),tuple((r['number'],next((i for i in range(len(r.get('events',[]))-1,-1,-1) if r['events'][i]['kind']!='Panel automation'),-1),r['left'],r.get('end'),tuple(r['notes']),r['count'],r['pnl'] if r.get('end') else int(time.time()/60)) for r in groups))
         if self.last!=signature and time.monotonic()>=self.retry:
             self.last=signature
             self.job=self.pool.submit(write,folder,deepcopy(groups),mode)

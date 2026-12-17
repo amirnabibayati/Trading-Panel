@@ -15,6 +15,8 @@ with TemporaryDirectory() as tmp,patch('news_ai.calendar',return_value=[dict(dat
     b.action('aiRun')
     assert not model.called
     b.action('aiSave',mode='daily')
+    assert not model.called
+    b.action('aiRun')
     wait(b)
     assert b.action('aiStatus')['report']=='OK'
     b=Briefing(Path(tmp))
@@ -55,11 +57,12 @@ with TemporaryDirectory() as tmp,patch('news_ai.now') as clock,patch('news_ai.ca
     clock.return_value=start
     b=Briefing(Path(tmp))
     b.action('aiSave',mode='six',limit=2)
+    b.action('aiRun')
     wait(b)
     b=Briefing(Path(tmp))
     for hours,count in [(5,1),(6,2),(12,2),(18,2),(19,2),(21,2),(22,3)]:
         clock.return_value=start+timedelta(hours=hours)
-        b.action('aiStatus')
+        b.action('aiRun')
         wait(b)
         assert model.call_count==count,(hours,model.call_count)
 for mode in ('weekly','daily'):
@@ -69,11 +72,13 @@ for mode in ('weekly','daily'):
     b.action('aiSave',mode=mode,market_ready=lambda:False)
     assert not model.called
     b.action('aiStatus',market_ready=lambda:True)
+    assert not model.called
+    b.action('aiRun',market_ready=lambda:True)
     wait(b)
     def check(stamp,count):
         clock.return_value=datetime.fromisoformat(stamp).replace(tzinfo=TZ)
         current=Briefing(Path(tmp))
-        current.action('aiStatus',market_ready=lambda:True)
+        current.action('aiRun',market_ready=lambda:True)
         wait(current)
         assert model.call_count==count,(stamp,model.call_count)
     n=1 if mode=='weekly' else 2
@@ -90,6 +95,7 @@ with TemporaryDirectory() as tmp,patch('news_ai.now',return_value=start),patch('
     b=Briefing(Path(tmp))
     for provider,text in [('codex','cloud'),('ollama','local'),('codex','cloud'),('ollama','local')]:
         b.action('aiSave',mode='daily',provider=provider)
+        b.action('aiRun')
         wait(b)
         state=Briefing(Path(tmp)).action('aiStatus')
         assert state['provider']==provider and state['report']==text and state['used']==1

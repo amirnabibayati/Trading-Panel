@@ -13,6 +13,11 @@ import preferences,html,trader_profile
 from news_ai import Briefing,has_quote
 from entry_review import Reviewer
 reviewer=Reviewer(root)
+from lab import Lab
+lab=Lab(root)
+from memory_service import Memories
+memories=Memories()
+reviewer.indicator.interval=lab.config['signal']
 from news_moves import NewsMoves
 moves=NewsMoves()
 briefing=Briefing(root)
@@ -38,7 +43,7 @@ def page():
         text=text.replace('<style>', '<meta name="journal-photos"><style>',1)
     if Path('dark-journal.flag').exists():
         text=text.replace('<style>', '<meta name="dark-journal"><style>',1)
-    return text.replace('AmirBayati-TradingPanel | MT5','Trading Panel - Amir Bayati | MT5').replace('</head>','').replace('</style>','</style><link rel="icon" href="/AB-Monogram.ico"><link rel="stylesheet" href="modern.css">').replace('</html>',f'<script>const sessionKey="{token}"</script><script src="live.js"></script><script src="prefs-ui.js"></script><script src="ai-ui.js"></script><script src="entry-review.js"></script></html>').encode()
+    return text.replace('AmirBayati-TradingPanel | MT5','Trading Panel - Amir Bayati | MT5').replace('</head>','').replace('</style>','</style><link rel="icon" href="/AB-Monogram.ico"><link rel="stylesheet" href="modern.css">').replace('</html>',f'<script>const sessionKey="{token}"</script><script src="live.js"></script><script src="prefs-ui.js"></script><script src="ai-ui.js"></script><script src="entry-review.js"></script><script src="lab.js"></script><script src="learning.js"></script></html>').encode()
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def reply(self,body,mime='application/json',code=200):
@@ -54,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
         name=self.path.split('?')[0][1:]
         if name=='calendar-cache.js' and not Path(name).exists():
             return self.reply(b'window.week=[];','text/javascript;charset=utf-8')
-        if name in ['entry-review.js','ai-ui.js','visual.css','visual.js','prefs-ui.js','AB-Monogram.ico','modern.css','market.js','desk.js','calendar-cache.js','live.js']:
+        if name in ['learning.js','lab.js','entry-review.js','ai-ui.js','visual.css','visual.js','prefs-ui.js','AB-Monogram.ico','modern.css','market.js','desk.js','calendar-cache.js','live.js']:
             return self.reply(Path(name).read_bytes(),'text/css' if name.endswith('css') else 'text/javascript;charset=utf-8')
         self.reply(b'',code=404)
     def do_POST(self):
@@ -68,6 +73,10 @@ class Handler(BaseHTTPRequestHandler):
             op=data['op']
             if op in ('reviewSettings','reviewSave'):
                 return self.reply(json.dumps(reviewer.settings(data)).encode())
+            if op in ('labConfig','labSave'):
+                return self.reply(json.dumps(lab.handle(e,data,reviewer)).encode())
+            if op in ('aiRun','reviewExplain','labRun'):
+                e.check(not lab.busy() and not briefing.busy and not reviewer.busy(),'یک تحلیل در حال اجراست')
             if op=='calendarStatus':
                 return self.reply(json.dumps(briefing.calendar_status()).encode())
             if op in ('aiStatus','aiSave','aiRun'):
@@ -100,22 +109,31 @@ class Handler(BaseHTTPRequestHandler):
             if op not in ('bind','state'):
                 e.account()
                 e.check(data['mode']==e.selected and data['binding']==e.bound,'اتصال را تأیید کنید')
+                if op=='learning':
+                    return self.reply(json.dumps(memories.handle(e,data,lab,not briefing.busy and not reviewer.busy())).encode())
+                if op in ('labRun','labStatus'):
+                    return self.reply(json.dumps(lab.handle(e,data,reviewer)).encode())
                 if op=='quote':
                     tick=e.quote()
                     return self.reply(json.dumps(dict(bid=tick.bid,ask=tick.ask,tickMs=tick.time_msc)).encode())
                 if op=='reviewSignal':
                     signal=reviewer.indicator.poll(e,data,root,reviewer.settings(data))
+                    signal=dict(signal)
+                    memories.note(e.storage,signal.pop('observation',None),True)
                     return self.reply(json.dumps(signal).encode())
                 if op in ('reviewStart','reviewPoll','reviewExplain'):
-                    return self.reply(json.dumps(reviewer.handle(e,data,briefing.data)).encode())
+                    return self.reply(json.dumps(memories.review(e.storage,reviewer.handle(e,data,briefing.data))).encode())
                 if op=='newsMoves':
                     return self.reply(json.dumps(moves.get(e,data.get('times',[]))).encode())
                 if op=='factoryReset':
                     from panel_reset import reset
-                    e.check(not briefing.busy and not reviewer.busy(),'Wait for analysis')
+                    e.check(not briefing.busy and not reviewer.busy() and not lab.busy(),'Wait for analysis')
+                    memories.flush()
                     reset(root,e,capture,archive,data.get('confirmation'))
                     briefing.data={}
                     reviewer.__init__(root)
+                    lab.pool.shutdown(wait=False)
+                    lab.__init__(root)
                     opened=time.time()
                     token=secrets.token_urlsafe(32)
                     url='http://'+host+'/'+token
@@ -158,6 +176,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(excel(rows,data.get("language"),data.get("reportTheme")),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 else:e.action(data)
             state=journal_state(e)
+            try:memories.record(e,state,lab,not reviewer.busy() and not briefing.busy)
+            except Exception:memories.error=True
             complete=sum(r['count'] for r in state['groups'])==len(e.db)
             state['archive']=archive.update(e.storage,state['groups'],e.selected,complete)
             state['opened']=opened
@@ -217,9 +237,12 @@ while True:
         error=''
         capture.update(e)
         if shown and e.bound and e.account()[1]:
-            for p in e.live().values():
+            ps=e.live()
+            pending=e.observe(e.db,ps,e.m,e.save)
+            for p in ps.values():
                 r=e.attach(p)
                 if not p.sl:error='هشدار: پوزیشن بدون استاپ';continue
+                if e.journal_key(r) in pending:continue
                 try:e.manage(p,r)
                 except Exception as ex:error=str(ex)
     except Exception as ex:error=str(ex)

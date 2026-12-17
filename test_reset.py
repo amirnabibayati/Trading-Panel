@@ -20,6 +20,8 @@ with TemporaryDirectory() as tmp:
         folder=root/'journals'/(key*16)
         folder.mkdir(parents=True)
         (folder/'settings.json').touch()
+        (folder/'journal.sqlite').touch()
+        (folder/'market.sqlite').touch()
         (folder/'1-after.jpg').touch()
         (folder/'custom.txt').touch()
         xls=folder/'Trading-History.xlsx'
@@ -40,5 +42,6 @@ with TemporaryDirectory() as tmp:
     with patch.object(Path,'rename',locked):blocked()
     run()
     assert not e.db and not marker.exists() and not xls.exists() and not c.pending
+    assert not list(root.rglob('*.sqlite'))
     assert len(list(root.rglob('custom.txt')))==2 and not list(root.rglob('*.jpg'))
     print('PASS reset: confirmation, positions, unknown history, locked archive rollback, clean reset')

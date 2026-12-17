@@ -1,0 +1,180 @@
+"""Two account-scoped stores. No terminal access, orders or LLM calls."""
+from contextlib import contextmanager, closing
+from datetime import datetime,timezone
+import json,sqlite3,time
+from news_ai import session,now
+from research import stats
+
+SOURCES=('journal','market')
+MODES=('off','manual','daily','weekly','count')
+
+@contextmanager
+def store(folder,source):
+    if source not in SOURCES:raise ValueError('source')
+    with closing(sqlite3.connect(folder/(source+'.sqlite'),timeout=.4)) as db:
+        with db:
+            db.execute('CREATE TABLE IF NOT EXISTS samples(id TEXT PRIMARY KEY,start INTEGER,finish INTEGER,pnl REAL,data TEXT)')
+            db.execute('CREATE INDEX IF NOT EXISTS completed ON samples(finish)')
+            db.execute('CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY, created INTEGER, model TEXT, report TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY,data TEXT)')
+            row=db.execute('SELECT data FROM config WHERE id=1').fetchone()
+            cfg=json.loads(row[0]) if row else dict(mode='manual',count=50,active=0,pending=0,previous=None,seen=0)
+            before=cfg.copy()
+            yield db,cfg
+            if cfg!=before:db.execute('REPLACE INTO config VALUES(1,?)',(json.dumps(cfg),))
+
+def put(db,key,start,end,pnl,data):
+    db.execute('REPLACE INTO samples VALUES(?,?,?,?,?)',(key,start,end,pnl,json.dumps(data,ensure_ascii=False)))
+
+def collect(folder,groups,tick,signal=None,context=None):
+    if groups:
+        with store(folder,'journal') as (db,_):
+            for g in groups:
+                key=str(g['number'])
+                old=db.execute('SELECT data FROM samples WHERE id=?',(key,)).fetchone()
+                data=json.loads(old[0]) if old else {}
+                if not old and context and context['symbol']==g['symbol'] and 0<=g['time']-context['brokerTime']<=30:
+                    data['context']=context
+                if not old and not g.get('end') and tick:
+                    data['firstQuote']=dict(at=tick[0],bid=tick[1],ask=tick[2],spread=round(tick[2]-tick[1],5))
+                data.update(side=1 if g['buy'] else -1,legs=g['members'],events=g.get('events',[]),
+                            session=g['session'],symbol=g['symbol'],lot=g['lot'])
+                if not g.get('end'):
+                    for k,fn in [('high',max),('low',min)]:
+                        data[k]=fn(data.get(k,g['pnl']),g['pnl'])
+                put(db,key,g['time'],g.get('end'),g['pnl'],data)
+    if not tick:return
+    t,bid,ask=tick
+    with store(folder,'market') as (db,_):
+        for key,start,raw in db.execute('SELECT id,start,data FROM samples WHERE finish IS NULL').fetchall():
+            a=json.loads(raw)
+            if t<=a['last']:continue
+            if t-a['last']>30 or t-start>86400:
+                db.execute('UPDATE samples SET finish=?,pnl=NULL WHERE id=?',(t,key))
+                continue
+            a['last']=t
+            move=(bid-a['price']) if a['side']==1 else (a['price']-ask)
+            a['high']=max(a['high'],move)
+            a['low']=min(a['low'],move)
+            for leg in a['legs']:
+                if 'exit' not in leg and (move<=-leg['s'] or move>=leg['t']):
+                    leg['exit']=min(move,leg['t'])
+                    leg['at']=t
+            done=all('exit' in leg for leg in a['legs'])
+            pnl=round(sum(leg['exit'] for leg in a['legs'])*100*a['lot'],2) if done else None
+            put(db,key,start,t if done else None,pnl,a)
+        if signal and signal['state']=='aligned' and 0<=t-signal['brokerTime']<=5:
+            key=':'.join(str(signal[k]) for k in ('symbol','base','candle','d'))
+            if not db.execute('SELECT 1 FROM samples WHERE id=?',(key,)).fetchone():
+                data=dict(context=signal,side=signal['d'],last=t,price=ask if signal['d']==1 else bid,
+                          high=0,low=0,lot=float(signal['lot']),
+                          legs=[dict(s=float(l['s']),t=float(l['t'])) for l in signal['legs']])
+                put(db,key,t,None,None,data)
+
+def model(db,v):
+    if not v:return {}
+    return json.loads(db.execute('SELECT model FROM versions WHERE id=?',(v,)).fetchone()[0])
+
+def features(start,data):
+    side=str(data['side'])
+    keys=[side,side+':'+str(datetime.fromtimestamp(start,timezone.utc).hour//6)]
+    ctx=data.get('context')
+    if ctx:
+        f=ctx['frames'][ctx['base']]
+        keys.append(side+':'+ctx['base']+':'+str(f['direction'])+':'+str(int(f['rsi']//20)))
+    return keys
+
+def estimate(weights,keys):
+    value=None
+    for k in keys:
+        total,n=weights.get(k,(0,0))
+        if n>=5:value=round((total+10*(value or 0))/(n+10),3)
+    return value
+
+def score(folder,ctx):
+    result={}
+    for source in SOURCES:
+        with store(folder,source) as (db,c):
+            if c['active']:
+                keys=features(ctx['brokerTime'],dict(side=ctx['d'],context=ctx))
+                result[source]=dict(version=c['active'],usd=estimate(model(db,c['active']),keys))
+    return result
+
+def metrics(rows,weights):
+    selected=[]
+    for r in rows:
+        value=estimate(weights,r['keys'])
+        if value is None or value>0:selected.append(r)
+    s=stats(selected)
+    loss=-sum(r['pnl'] for r in selected if r['pnl']<0)
+    s['pf']=round(sum(max(r['pnl'],0) for r in selected)/loss,2) if loss else None
+    return s
+
+def period(mode,stamp):
+    day,week,active,_=session(stamp)
+    return (mode+':'+str(week if mode=='weekly' else day)) if active else None
+
+def due(c,total,stamp):
+    mode=c['mode']
+    if c['pending'] or total<30 or total<=c['seen']:return False
+    if mode=='count':return total-c['seen']>=c['count']
+    if mode not in ('weekly','daily'):return False
+    key=period(mode,stamp)
+    return bool(key and key!=c.get('period'))
+
+def train(folder,source,automatic=False):
+    with store(folder,source) as (db,c):
+        if c['pending']:return 'pending'
+        total=count(db)
+        stamp=now()
+        if automatic and not due(c,total,stamp):return 'skip'
+        if c['mode']=='off':return 'off'
+        if total<30:return 'short'
+        if total<=c['seen']:return 'same'
+        rows=[dict(start=t,end=end,pnl=pnl,keys=features(t,json.loads(raw)))
+              for t,end,pnl,raw in db.execute('SELECT start,finish,pnl,data FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL ORDER BY start,id')]
+        # Reserve recent entries, exclude training outcomes overlapping the cutoff.
+        test=rows[-max(10,len(rows)//5):]
+        cutoff=test[0]['start']
+        fit=[r for r in rows if r['end']<cutoff]
+        if len(fit)<20:return 'short'
+        weights={}
+        for r in fit:
+            for k in r['keys']:
+                b=weights.setdefault(k,[0,0])
+                b[0]+=r['pnl']
+                b[1]+=1
+        report=dict(base=c['active'],fit=len(fit),test=len(test),cutoff=cutoff,
+                    old=metrics(test,model(db,c['active'])),new=metrics(test,weights))
+        v=db.execute('INSERT INTO versions(created,model,report) VALUES(?,?,?)',
+                     (int(time.time()),json.dumps(weights),json.dumps(report))).lastrowid
+        c.update(pending=v,seen=total,period=period(c['mode'],stamp))
+        return 'ready'
+
+def count(db):
+    return db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL').fetchone()[0]
+
+def status(folder,source,action='status',args=None):
+    with store(folder,source) as (db,c):
+        if action=='save':
+            if args['modeName'] not in MODES or type(args['threshold'])!=int or not 1<=args['threshold']<=10000:raise ValueError('schedule')
+            c.update(mode=args['modeName'],count=args['threshold'])
+        elif action in ('accept','reject','rollback'):
+            v=c['pending']
+            if args.get('active')!=c['active'] or args.get('pending')!=v or args.get('confirmed') is not True:
+                raise ValueError('Refresh comparison')
+            if action=='rollback':
+                if v or c['previous'] is None or args.get('previous')!=c['previous']:raise ValueError('No rollback')
+                c.update(active=c['previous'],previous=c['active'])
+            else:
+                if not v:raise ValueError('No candidate')
+                if action=='accept':
+                    if args.get('compared')!=v:raise ValueError('Compare first')
+                    c.update(previous=c['active'],active=v)
+                c['pending']=0
+        elif action!='status':raise ValueError('action')
+        last=db.execute('SELECT id,created,report FROM versions ORDER BY id DESC LIMIT 1').fetchone()
+        total=count(db)
+        return dict(**c,total=total,fresh=max(0,total-c['seen']),
+                    opened=db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NULL').fetchone()[0],
+                    last=last[0] if last else 0,created=last[1] if last else None,report=json.loads(last[2]) if last else None)

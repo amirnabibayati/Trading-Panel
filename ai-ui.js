@@ -6,11 +6,11 @@ $('newsSettings').insertAdjacentHTML('beforeend',`<article id="newsAnalysis">
 <h3>تحلیل اخبار طلا</h3>
 <label>موتور اخبار<select id="newsProvider" disabled><option value="codex">Codex · ChatGPT</option><option value="ollama">Ollama · Qwen3 0.6B</option></select></label>
 <label>نمایش تحلیل<select id="aiDetail"><option value="full">تفصیلی</option><option value="short">خلاصه</option></select></label>
-<label>زمان تحلیل<select id="aiMode" disabled><option value="off">خاموش</option><option value="manual">فقط دستی</option><option value="six">هر ۶ ساعت</option><option value="daily">روزانه در شروع روز معاملاتی</option><option value="weekly">هفتگی در شروع هفته معاملاتی</option></select></label>
+<label>محدودیت اجرای دستی<select id="aiMode" disabled><option value="off">خاموش</option><option value="manual">فقط دستی</option><option value="six">با فاصله ۶ ساعت</option><option value="daily">حداکثر روزی یک بار</option><option value="weekly">حداکثر هفته‌ای یک بار</option></select></label>
 <label id="aiLimitRow" hidden>سقف تلاش روزانه<select id="aiLimit" disabled><option>1</option><option>2</option><option>3</option><option selected>4</option></select></label>
 <div id="aiBudget" dir="auto" style="white-space:pre-line"></div>
 <p id="engineHint"></p>
-<button type="button" id="aiRun" disabled>تحلیل امروز</button>
+<button type="button" id="aiRun" disabled>اجرای دستی تحلیل</button>
 <p id="aiState" role="status"></p><div dir="auto" id="aiCopy"></div></article>`)
 $('news').insertAdjacentHTML('beforebegin','<article id="aiCard" hidden><h3>تحلیل احتمالی اثر اخبار بر طلا</h3><small id="aiTime"></small><div dir="auto" id="aiText"></div></article>')
 let aiTimer,aiPending=false,aiLast
