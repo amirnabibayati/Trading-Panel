@@ -1,5 +1,5 @@
 'use strict'
-sections[2].querySelector('.tabs').insertAdjacentHTML('beforeend','<button type="button" onclick="settingsTab(5)">دستیار ورود</button>')
+sections[2].querySelector('.tabs').insertAdjacentHTML('beforeend','<button type="button" onclick="settingsTab(5)">دستیار ترید</button>')
 $('savePrefs').insertAdjacentHTML('beforebegin','<small hidden id="aiSaveStatus" role="status"></small>')
 $('newsSettings').insertAdjacentHTML('afterend',`<div id="aiSettings" hidden></div>`)
 $('newsSettings').insertAdjacentHTML('beforeend',`<article id="newsAnalysis">

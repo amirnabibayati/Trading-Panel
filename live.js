@@ -99,7 +99,6 @@ $('journalPhotos').onchange=async function(){
   photosEnabled=enabled
   previousExits.clear()
   $('exitNotice').hidden=true
-  $('exitChoice').hidden=true
   $('discard').hidden=true
   $('captureState').textContent=''
   document.querySelector('.chartGroup')?.remove()
@@ -221,34 +220,27 @@ $('factoryReset').onclick=async function(){
  }catch(e){msg.textContent=e.message;this.disabled=false}
 }
 $('signature').insertAdjacentHTML('beforebegin','<footer>MT5  •  فقط هنگام اجرای پنل، مدیریت خودکار فعال است.</footer>')
-$('dashboard').insertAdjacentHTML('beforebegin','<div class="row" id="photoActions"><button id="snapBefore">عکس قبل از ورود</button><button id="exitPhoto" disabled>عکس خروج نهایی</button></div><select id="exitChoice" hidden aria-label="انتخاب معامله بسته‌شده"></select><button id="discard" hidden>حذف عکس موقت</button>')
+$('dashboard').insertAdjacentHTML('beforebegin','<div class="row" id="photoActions"><button id="snapBefore">عکس قبل از ورود</button><button id="exitPhoto" disabled>عکس آخرین خروج</button></div><button id="discard" hidden>حذف عکس موقت</button>')
 $('snapBefore').onclick=()=>snap('next')
 $('discard').onclick=()=>snap('cancel')
 $('msg').insertAdjacentHTML('afterend','<small id="captureState"></small>')
-let captureRev=0,exitList='',previousExits=new Map(),lastAccount=''
+let captureRev=0,latestExit='',previousExits=new Map(),lastAccount=''
 $('msg').insertAdjacentHTML('beforebegin','<article id="exitNotice" hidden><b id="closedName"></b><div class="row"><button id="photoNow">ثبت عکس خروج</button><button id="later">بعداً</button></div></article>')
 $('later').onclick=()=>$('exitNotice').hidden=true
-$('exitPhoto').onclick=()=>{if($('exitChoice').value)snap('single',$('exitChoice').value,1)}
+$('exitPhoto').onclick=()=>{if(latestExit)snap('single',latestExit,1)}
 function syncExits(s){
  const pending=s.groups.filter(g=>g.end&&!g.hasExit).sort((a,b)=>b.end-a.end)
- const select=$('exitChoice'),notice=$('exitNotice')
+ const notice=$('exitNotice')
  if(lastAccount!==s.binding){
-  lastAccount=s.binding;previousExits.clear();exitList='';notice.hidden=true
+  lastAccount=s.binding;previousExits.clear();latestExit='';notice.hidden=true
  }
  const changed=pending.filter(g=>previousExits.get(g.id)===false)
- const list=JSON.stringify(pending.map(g=>g.id))
- if(list!==exitList){
-  exitList=list
-  const old=select.value
-  select.replaceChildren(...pending.map(g=>new Option('#'+g.id+' · '+(g.buy?'خرید':'فروش')+' · '+g.count+' پوزیشن · '+units(g.pnl),g.id)))
-  if(pending.some(g=>g.id===old))select.value=old
- }
- select.hidden=!pending.length
+ latestExit=pending[0]?.id||''
  $('exitPhoto').disabled=!pending.length||s.capture.busy
  if(!pending.some(g=>g.id===notice.dataset.id))notice.hidden=true
  if(changed.length){
   const g=changed[0]
-  select.value=g.id;notice.dataset.id=g.id;notice.hidden=false
+  notice.dataset.id=g.id;notice.hidden=false
   $('closedName').textContent='معامله #'+g.id+' بسته شد · '+units(g.pnl)
   $('photoNow').onclick=()=>snap('single',g.id,1)
  }

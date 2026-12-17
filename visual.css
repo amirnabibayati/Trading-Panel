@@ -86,7 +86,7 @@ main #aiCard{border-inline-start:1px solid var(--line)}
 #aiBudget:not(:empty){padding:10px;margin-block:10px;border-inline-start:3px solid var(--accent);line-height:1.9}
 
 #reviewOpen[hidden],#reviewExplain[hidden]{display:none!important}
-#reviewOpen{padding:4px 9px;color:var(--accent);border:1px solid currentColor;background:transparent;white-space:nowrap;font-size:12px}
+#reviewOpen{flex:1 0 100%;width:100%;padding:4px 9px;color:var(--accent);border:1px solid currentColor;background:transparent;white-space:nowrap;font-size:12px}
 #reviewOpen:before{content:'✦ ';font-size:13px}
 #entryReview{width:min(94vw,410px);max-height:90vh;overflow:auto;background:#111d2e;color:#edf4ff;border:1px solid var(--line);border-radius:18px;padding:17px;font:var(--uiSize)/1.85 var(--uiFont)}
 html[data-theme=light] #entryReview{background:white;color:#142e45}

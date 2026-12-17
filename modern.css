@@ -78,7 +78,7 @@ footer{text-align:center;font-size:11px;padding-top:8px}
 
 #editor textarea{font:700 18px/1.65 Tahoma,sans-serif;text-align:center}
 
-html:not([data-journal-photos="on"]) :is(#photoActions,#exitChoice,#discard,#captureState,#exitNotice,.chartGroup,.groupTools [data-op="group"]){display:none!important}
+html:not([data-journal-photos="on"]) :is(#photoActions,#discard,#captureState,#exitNotice,.chartGroup,.groupTools [data-op="group"]){display:none!important}
 
 #positionEdit[hidden]{display:none}
 #positionEdit .editValues{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end}

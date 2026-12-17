@@ -2,12 +2,12 @@
  const frames=['M1','M3','M5','M15','M30','H1','H4']
  const params={fast:['EMA سریع',2,100],slow:['EMA کند',3,200],atrPeriod:['دوره ATR',2,100],rsiPeriod:['دوره RSI',2,100],lookback:['کندل‌های کف و سقف',5,200],atrFactor:['ضریب هشدار ATR',0.1,5,0.1],maxSpread:['سقف اسپرد دلار بر اونس',0,50,0.01],minRR:['حداقل پاداش به ریسک',0,10,0.1]}
  const tr=(fa,en)=>document.documentElement.lang==='en'?en:fa
- $('quoteBar').nextElementSibling.insertAdjacentHTML('beforeend','<button type="button" id="reviewOpen" hidden>بررسی ورود</button>')
- $('aiSettings').insertAdjacentHTML('beforeend',`<article><h3>دستیار بررسی ورود</h3>
+ $('quoteBar').nextElementSibling.insertAdjacentHTML('beforeend','<button type="button" id="reviewOpen" hidden>دستیار ترید</button>')
+ $('aiSettings').insertAdjacentHTML('beforeend',`<article><h3>دستیار ترید</h3>
  <label><input id="reviewEnabled" type="checkbox"> فعال‌سازی دستیار و نمایش در خانه</label>
- <label>رنگ دکمه بررسی ورود<select id="reviewSignal"><option value="off">بدون رنگ</option><option value="python">Python</option></select></label>
+ <label>رنگ دکمه دستیار ترید<select id="reviewSignal"><option value="off">بدون رنگ</option><option value="python">Python</option></select></label>
  <small>سبز برای خرید، قرمز برای فروش و بی‌رنگ برای نبود تأیید. این نشانگر سفارش نمی‌فرستد.</small>
- <label>موتور دستیار ورود<select id="reviewProvider"><option value="off">Python · فقط محلی</option><option value="codex">Python + Codex</option><option value="ollama">Python + Ollama</option></select></label>
+ <label>موتور دستیار ترید<select id="reviewProvider"><option value="off">Python · فقط محلی</option><option value="codex">Python + Codex</option><option value="ollama">Python + Ollama</option></select></label>
  <p>بررسی اولیه با پایتون انجام می‌شود. توضیح مدل فقط با درخواست شما اجرا می‌شود.</p>
  <div class="grid"><label>نمایش نتیجه<select id="reviewDetail"><option value="short">خلاصه و سریع</option><option value="full">تفصیلی</option></select></label>
  <label>اعتبار نتیجه (ثانیه)<select id="reviewValidity"><option>30</option><option>60</option><option>120</option><option>300</option></select></label></div>
@@ -25,7 +25,7 @@
  <label>هشدار قبل از خبر مهم (دقیقه)<select id="reviewMinutes"><option value="0">خاموش</option><option>5</option><option>15</option><option>30</option><option>60</option></select></label>
  <small>کنترل اسپرد و ریسک همیشه فعال است. این تنظیمات روی اجرای سفارش اثر ندارند.</small></article>`)
  document.body.insertAdjacentHTML('beforeend',`<dialog id="entryReview" aria-labelledby="reviewTitle">
- <div class="row"><b id="reviewTitle">بررسی ورود</b><button type="button" id="reviewClose">بستن ×</button></div>
+ <div class="row"><b id="reviewTitle">دستیار ترید</b><button type="button" id="reviewClose">بستن ×</button></div>
  <p>بررسی محلی است و سفارشی ارسال نمی‌شود.</p>
  <div class="grid"><button type="button" id="reviewBuy">بررسی خرید</button><button type="button" id="reviewSell">بررسی فروش</button></div>
  <div id="reviewBody" aria-live="polite"></div><small id="reviewAge"></small>
@@ -67,7 +67,7 @@
   explain.textContent=tr('توضیح با ','Explain with ')+(s.provider==='ollama'?'Ollama':'Codex')
   $('reviewEnabled').checked=s.enabled;$('reviewMax').value=String(s.maxCalls)
   $('reviewOpen').hidden=!s.enabled
-  $('reviewLeft').textContent=$('reviewUsage').textContent=tr('مصرف دستیار ورود امروز ','Entry requests today ')+s.used+' / '+s.maxCalls
+  $('reviewLeft').textContent=$('reviewUsage').textContent=tr('مصرف دستیار ترید امروز ','Entry requests today ')+s.used+' / '+s.maxCalls
  }
  const inputs=[...$('aiSettings').querySelectorAll('input[id],select')]
  async function config(save){
