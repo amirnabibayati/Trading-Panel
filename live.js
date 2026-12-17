@@ -385,17 +385,70 @@ enter=async function(d){
  last=performance.now()
  await command('entry',{legs,lot,d,release:v('release'),limit:$('mode').selectedIndex?v('size'):null,guard:$('guard').checked,cap:v('cap'),method:$('method').value,gap:v('gap'),step:v('step'),lock:v('lock'),be:v('be'),auto:$('auto').checked,mins:v('mins')})
 }
-function doTrade(id,op){
- const r=feed.rows.find(x=>x.id===id)
- if(!r||busy||!connected)return
- const args={id,be:v('be'),controlVersion:r.controlVersion||0}
- if(op==='edit'){
-  args.sl=Number(prompt('قیمت دقیق حد ضرر روی چارت طلا',r.currentSL))
-  args.tp=Number(prompt('قیمت دقیق هدف روی چارت طلا؛ ویرایش، تریل و خروج خودکار را متوقف می‌کند',r.currentTP))
-  if(!args.sl||!args.tp)return
+const tradeText=(fa,en)=>document.documentElement.lang==='en'?en:fa
+const editBox=document.createElement('article')
+editBox.id='positionEdit'
+editBox.hidden=true
+$('cards').before(editBox)
+let editing=null
+function finishEdit(){
+ editing=null;editBox.hidden=true;editBox.replaceChildren()
+ $('cards').querySelectorAll('[data-op="edit"]').forEach(b=>b.setAttribute('aria-pressed','false'))
+}
+function startEdit(r){
+ const same=editing?.id===r.id
+ finishEdit()
+ if(same)return
+ const d=r.buy?1:-1,t=tradeText,pip=v('pip')
+ let scale=$('dist').selectedIndex&&pip>0?pip:1
+ const fmt=n=>Number(n.toFixed(8))
+ editing={id:r.id,binding:feed.binding}
+ editBox.hidden=false
+ editBox.innerHTML=`<div class="row"><b>${t('ویرایش پوزیشن','Edit position')} #${r.id}</b>
+ <select id="editUnit"><option>USD / oz</option><option>pip</option></select></div>
+ <div class="editValues"><label>SL<input id="editSL" type="number" step="any" required></label>
+ <label>TP<input id="editTP" type="number" step="any" min="0" required></label>
+ <label>${t('تریل','Trail')}<button id="editTrail" type="button"></button></label></div>
+ <small>${t('فاصله از ورود · SL منفی یعنی استاپ در سود. ذخیره، سربه‌سر و خروج گروهی این پوزیشن را متوقف می‌کند.','Distances from entry · Negative SL locks profit. Saving cancels BE and group automation for this leg.')}</small>
+ <p id="editError" role="status"></p><div class="grid"><button id="applyEdit">${t('اعمال تغییرات','Apply')}</button><button id="exitEdit">${t('انصراف','Cancel')}</button></div>`
+ $('editUnit').selectedIndex=Number($('dist').selectedIndex&&pip>0)
+ $('editUnit').options[1].disabled=!(pip>0)
+ $('editSL').value=r.currentSL?fmt(d*(r.entry-r.currentSL)/scale):''
+ $('editTP').value=r.currentTP?fmt(d*(r.currentTP-r.entry)/scale):0
+ $('editUnit').onchange=()=>{
+  const next=$('editUnit').selectedIndex?pip:1
+  for(const key of ['editSL','editTP'])if($(key).value!=='')$(key).value=fmt(v(key)*scale/next)
+  scale=next
  }
- if(!confirm(modeName(feed.mode)+' · '+id+'\n'+({edit:'ویرایش حدها',be:'انتقال به سربه‌سر',close:'بستن پوزیشن',trail:'تغییر وضعیت تریل',auto:'تغییر خروج خودکار'})[op]+'؟'))return
- command(op,args)
+ let trail=!!r.plan.trail
+ const update=()=>{$('editTrail').setAttribute('aria-pressed',String(trail));$('editTrail').textContent=trail?t('روشن','On'):t('خاموش','Off')}
+ update()
+ $('editTrail').disabled=!r.plan.group
+ $('editTrail').onclick=()=>{trail=!trail;update()}
+ $('exitEdit').onclick=finishEdit
+ $('applyEdit').onclick=async()=>{
+  if(busy||!connected||editing?.binding!==feed.binding)return
+  const msg=$('editError'),live=feed.rows.find(x=>x.id===r.id&&!x.end)
+  if(!live||live.controlVersion!==r.controlVersion||live.currentSL!==r.currentSL||live.currentTP!==r.currentTP){
+   msg.textContent=t('پوزیشن تغییر کرده؛ ویرایش را دوباره باز کنید.','Position changed. Reopen editor.');return
+  }
+  if(!$('editSL').reportValidity()||!$('editTP').reportValidity())return
+  const sl=fmt(r.entry-d*v('editSL')*scale),tp=v('editTP')?fmt(r.entry+d*v('editTP')*scale):0
+  if(sl<=0||r.currentSL&&d*(sl-r.currentSL)<0||d*(live.current-sl)<=0||(!tp&&r.currentTP)||tp&&d*(tp-live.current)<=0){
+   msg.textContent=t('حدها نامعتبرند یا استاپ عقب می‌رود.','Invalid levels or wider stop.');return
+  }
+  if(await command('edit',{id:r.id,sl,tp,trail,controlVersion:r.controlVersion||0}))finishEdit()
+  else msg.textContent=$('msg').textContent
+ }
+ $('cards').querySelectorAll('[data-op="edit"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===r.id)))
+ editBox.scrollIntoView({block:'nearest'})
+}
+async function doTrade(id,op){
+ const r=feed.rows.find(x=>x.id===id&&!x.end)
+ if(!r||busy||!connected)return
+ if(op==='edit')return startEdit(r)
+ if(editing?.id===id)finishEdit()
+ await command(op,{id,be:r.bePending||v('be'),cancel:!!r.bePending,controlVersion:r.controlVersion||0})
 }
 function tradePath(legs,enabled=true){
  const remaining=legs.filter(l=>!l.end)
@@ -417,6 +470,8 @@ function tradePath(legs,enabled=true){
    step('done',label+' · '+reason+' در '+f(r.current))
    continue
   }
+  if(r.bePending)step('now',label+tradeText(' · خروج در سود ',' · Exit at profit ')+f(r.bePending)+' USD')
+  if(r.beFailed)step('warn',label+tradeText(' · خروج سربه‌سر ناموفق؛ وضعیت را بررسی کنید',' · BE exit failed, check position'))
   if(r.currentTP)next(r,r.currentTP,'هدف '+label)
   if(!p.group)continue
   const waiting=p.waitTP1&&!p.stage
@@ -466,12 +521,13 @@ function positionCards(s){
   const body=legs.map((r,index)=>{
    const p=r.plan
    if(r.end)return '<div class="row finished"><small>#'+r.id+' · بسته</small><bdi>'+units(r.pnl)+'</bdi></div>'
-   const btn=(op,name)=>'<button data-op="'+op+'" data-id="'+r.id+'">'+name+'</button>'
+   const pressed={be:!!r.bePending,edit:editing?.id===r.id,trail:!!(p.trail||p.auto&&p.override!==false&&!p.stage),auto:!!p.auto}
+   const btn=(op,name)=>'<button aria-pressed="'+!!pressed[op]+'" data-op="'+op+'" data-id="'+r.id+'">'+name+'</button>'
    const trailLabel=r.manual?(document.documentElement.lang==='en'?'Manual · enable trail':'دستی · فعال کردن تریل'):p.waitTP1&&!p.stage&&(p.trail||p.auto&&p.override!==false)?'تریل در انتظار':p.trail?'تریل روشن':'تریل خاموش'
    const level=(price,empty)=>price?f(price)+' <bdi>('+f(Math.abs(price-r.entry))+')</bdi>':empty
    return '<div class="position '+tone(r.pnl)+'"><div class="row"><b>پوزیشن '+((p.i??index)+1)+' · '+r.lot+' لات</b><em>'+units(r.pnl)+'</em></div>'+
     '<small>#'+r.id+' · ورود '+f(r.entry)+'</small><p>حد ضرر '+level(r.currentSL,'ندارد')+' · هدف '+level(r.currentTP,'باز')+'</p>'+
-    '<div class="row">'+btn('be','سربه‌سر')+btn('edit','ویرایش')+(p.group?btn('trail',trailLabel):'')+(p.second&&p.i?btn('auto',p.auto?'خودکار':'دستی'):'')+btn('close','بستن')+'</div></div>'
+    '<div class="row">'+btn('be',r.bePending?tradeText('انتظار ','Waiting ')+f(r.bePending)+' $':'سربه‌سر')+btn('edit','ویرایش')+(p.group?btn('trail',trailLabel):'')+(p.second&&p.i?btn('auto',p.auto?'خودکار':'دستی'):'')+btn('close','بستن')+'</div></div>'
   }).join('')
   html.push('<article class="tradeCard"><div class="row"><b>'+heading+' · '+(first.buy?'خرید':'فروش')+'</b><bdi class="amount '+tone(total)+'">'+units(total)+'</bdi></div>'+
    '<small>نتیجهٔ کل گروه به دلار حساب · اونس '+f(active[0].current)+'</small>'+tradePath(legs,s.enabled)+
@@ -486,7 +542,8 @@ $('cards').onclick=event=>{
  const {op,id}=b.dataset
  if(op==='journal')return journal(id)
  if(op==='group')return snap('group',id)
- doTrade(id,op)
+ b.classList.add('tradePressed')
+ Promise.resolve(doTrade(id,op)).finally(()=>setTimeout(()=>b.classList.remove('tradePressed'),250))
 }
 
 const notified=new Set()
@@ -540,6 +597,7 @@ render=function(){
   const p=r.plan
   if(p.mins>0&&Date.now()/1000>r.time+60*p.mins&&!notified.has(r.id)){notified.add(r.id);say('Time alert for '+r.id)}
  }
+ if(editing&&(editing.binding!==s.binding||!active.some(x=>x.id===editing.id)))finishEdit()
  const cards=positionCards(s)
  if($('cards').lastSource!==cards||!$('cards').children.length){$('cards').lastSource=cards;$('cards').innerHTML=cards}
  if(focusId)refreshMembers(s.groups.find(g=>g.id===focusId))

@@ -55,6 +55,13 @@ with TemporaryDirectory() as tmp:
     p=NS(sl=3002,tp=3015,volume=.01)
     observe(db,{'23':p},mt,lambda:None)
     assert not k['manual']
+    assert native.action_fields(dict(op='be',be=.5,controlVersion=k['controlVersion']),k,p)[0]=='beExit'
+    assert native.action_fields(dict(op='edit',sl=3003,tp=3016,trail=True,controlVersion=k['controlVersion']),k,p)[0]=='editTrail'
+    pending=move.replace('move|','beExit|').replace('|0.5|','|-0.5|')
+    testdb={}
+    native.update(testdb,pending.split('|'),1,'XAUUSD.std')
+    assert testdb['23']['bePending']==.5
+    assert native.action_fields(dict(op='be',cancel=True,be=.5,controlVersion=1),testdb['23'],p)[0]=='beCancel'
     e.manage(p,k)
     fails(lambda:native.action_fields(dict(op='trail',controlVersion=0),k,p))
     e.native_mode=True

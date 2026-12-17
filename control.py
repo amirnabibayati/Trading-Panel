@@ -13,6 +13,7 @@ def takeover(db,r):
     group=key(r)
     for leg in db.values():
         if not leg.get('end') and key(leg)==group:
+            leg.pop('bePending',None)
             leg['manual']=True
             leg['controlVersion']=leg.get('controlVersion',0)+1
             if leg['plan']:
@@ -48,7 +49,7 @@ def observe(db,ps,mt,save):
             continue
         reason={mt.DEAL_REASON_SL:'SL',mt.DEAL_REASON_TP:'TP'}.get(last.reason,'External close')
         final=[getattr(last,'sl',old[0]),getattr(last,'tp',old[1]),0]
-        if not r.get('native') and (reason=='External close' or final[:2]!=old[:2] or last.volume+1e-7<old[2]):
+        if not r.get('native') and not r.get('beSent') and (reason=='External close' or final[:2]!=old[:2] or last.volume+1e-7<old[2]):
             takeover(db,r)
         event(r,reason,old,final,last.time)
         r['exitObserved']=True

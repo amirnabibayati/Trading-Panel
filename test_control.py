@@ -60,6 +60,34 @@ except ValueError:pass
 else:raise AssertionError('stale UI rearmed after takeover')
 e.action(dict(id='1',op='trail',controlVersion=db['1']['controlVersion']))
 assert db['1']['plan']['trail'] and db['2']['manual']
+for initial in (-4,0,.2,.5,.75):
+    db,ps=setup()
+    e.db=db
+    p=ps['1']
+    p.profit=initial;p.swap=0
+    mt.order_send.reset_mock()
+    e.action(dict(id='1',op='be',be=.5))
+    assert mt.order_send.call_count==int(initial>=.5)
+    assert db['2']['plan']['trail'] and p.sl==90
+    if initial<.5:
+        assert db['1']['bePending']==.5
+        p.profit=.49
+        e.manage(p,db['1'])
+        assert not mt.order_send.called
+        p.profit=.5
+        e.manage(p,db['1'])
+    e.manage(p,db['1'])
+    assert mt.order_send.call_count==1 and not db['1'].get('bePending')
+db,ps=setup()
+e.db=db
+p=ps['1']
+p.profit=-1;p.swap=0
+e.action(dict(id='1',op='be',be=.5))
+e.action(dict(id='1',op='be',cancel=True,controlVersion=1))
+assert not db['1'].get('bePending')
+e.action(dict(id='1',op='edit',sl=95,tp=115,trail=True,controlVersion=2))
+assert db['1']['plan']['trail'] and db['1']['expected']==[95,115,.02]
+print('PASS BE in loss, flat, partial profit, immediate exit, cancel and edit')
 print('PASS group takeover, pending history, SL/TP, rearm and pre-send race guard')
 
 with tempfile.TemporaryDirectory() as tmp:

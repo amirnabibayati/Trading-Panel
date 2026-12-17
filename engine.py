@@ -215,7 +215,33 @@ def enter(data,dry=False):
             raise ValueError('خروج اضطراری به دلیل نبود حد ضرر')
         attach(p,dict(group=group,i=i,waitTP1=True,finalLeg=i==finalIndex,releasePct=release,trail=legs[i]['trail'],auto=auto and i>0,stage=0,first=orders[0]['tp'],second=orders[1]['tp'] if auto else 0,gap=gap,step=step,lock=lock,be=be,method=data['method'],mins=data.get('mins',0)))
     return total
+def check_be(p,r):
+    target=r.get('bePending')
+    if not target or p.profit+p.swap<target:return
+    class BelowTarget(Exception):pass
+    def guard():
+        current=live().get(r['id'])
+        check(current and current.ticket==p.ticket and levels(current)==levels(p),'BE: position changed')
+        if current.profit+current.swap<target:raise BelowTarget
+    try:
+        send(dict(action=m.TRADE_ACTION_DEAL,position=p.ticket,type=1-p.type,volume=p.volume,
+                  type_filling=m.ORDER_FILLING_FOK),guard=guard)
+    except BelowTarget:return
+    except Exception:
+        r.pop('bePending',None)
+        r['beFailed']=True
+        event(r,'beFailed',levels(p),levels(p))
+        save()
+        raise
+    r.pop('bePending',None)
+    r['beSent']=True
+    event(r,'beSent',levels(p),levels(p))
+    save()
+
 def manage(p,r):
+    if r.get('bePending') and not r.get('native'):
+        check_be(p,r)
+        return
     plan=r['plan']
     if not plan or r.get('native') or r.get("manual"):return
     d=1 if r['buy'] else -1
@@ -276,23 +302,41 @@ def action(data):
     p=ps[key]
     check(not r.get('native') and getattr(p,'magic',0)!=521610,'مالک اجرا MQL5 است')
     op=data['op']
-    if op in ('close','be','edit'):
+    if op in ('be','edit','trail','auto'):
+        check(data.get('controlVersion',0)==r.get('controlVersion',0),'Refresh position')
+    if op=='close':
         takeover(db,r)
         event(r,'Panel request '+op,levels(p),levels(p))
         save()
     if op=='close':close(p)
     elif op=='be':
-        be=number(data['be'])
-        check(be<1,'سود جزئی باید زیر یک دلار باشد')
-        edit(p,p.price_open+(1 if p.type==0 else -1)*be/(100*p.volume),p.tp,"Panel BE")
+        cancel=bool(data.get('cancel'))
+        check(cancel==bool(r.get('bePending')),'Refresh position')
+        if cancel:r.pop('bePending',None)
+        else:
+            be=number(data['be'])
+            check(be<1 and p.sl,'BE: valid target and SL required')
+            r.update(bePending=be,manual=True,beFailed=False)
+            if r['plan']:r['plan'].update(auto=False,trail=False,override=False)
+        r['controlVersion']=r.get('controlVersion',0)+1
+        event(r,'beCancel' if cancel else 'beExit',levels(p),levels(p))
+        save()
+        check_be(p,r)
     elif op=='edit':
-        edit(p,number(data['sl']),number(data['tp']),"Panel edit")
-        if r['plan']:r['plan'].update(auto=False,trail=False);save()
+        sl=number(data['sl'])
+        tp=number(data['tp']) if data['tp'] or p.tp else 0
+        if [round(sl,2),round(tp,2)]!=[p.sl,p.tp]:edit(p,sl,tp,"Panel edit")
+        trail=bool(data.get('trail') and r['plan'])
+        r.pop('bePending',None)
+        r.update(manual=not trail,controlVersion=r.get('controlVersion',0)+1)
+        if r['plan']:r['plan'].update(auto=False,trail=trail,override=trail)
+        save()
     elif op in ('auto','trail'):
         plan=r['plan']
         check(plan and (op=='trail' or plan['second'] and plan['i']),'برای این پوزیشن برنامه گروهی وجود ندارد')
         check(p.sl and journal_key(r) not in pending,'وضعیت پوزیشن را بررسی کنید')
         check(data.get('controlVersion',0)==r.get('controlVersion',0),'وضعیت کنترل تغییر کرد؛ دوباره بررسی کنید')
+        r.pop('bePending',None)
         if r.pop('manual',False):plan.pop('override',None)
         event(r,'Toggle '+op,levels(p),levels(p))
         armed=op=='trail' and plan.get('waitTP1') and not plan['stage'] and plan['auto'] and plan.get('override',True)

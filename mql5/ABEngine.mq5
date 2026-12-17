@@ -1,6 +1,6 @@
 #property strict
-#property version "1.00"
-#property description "Trading Panel - Amir Bayati | attach once on the selected XAUUSD hedging chart"
+#property version "1.10"
+#property description "Trading Panel | attach once on the selected XAUUSD hedging chart"
 input bool AllowRealAccount=false;
 const ulong Magic=521610;
 string dir,session,server;
@@ -13,7 +13,7 @@ struct Leg {
    int index,side,stage,method,mins;
    long id,opened,seq;
    double entry,initial,target,volume,sl,tp,first,second,release,gap,step,lock,be,locked;
-   bool automatic,trail,finalLeg,manual,closed;
+   bool automatic,trail,finalLeg,manual,closed,exitArmed,exitSent;
 };
 Leg legs[];
 
@@ -52,7 +52,7 @@ bool record(Leg &a,string kind){
       +"|"+(string)a.opened+"|"+N(a.entry)+"|"+N(a.initial)+"|"+N(a.target)+"|"+N(a.volume)
       +"|"+N(a.sl)+"|"+N(a.tp)+"|"+B(a.automatic)+"|"+B(a.trail)+"|"+(string)a.stage
       +"|"+N(a.first)+"|"+N(a.second)+"|"+B(a.finalLeg)+"|"+N(a.release)+"|"+(string)a.method
-      +"|"+N(a.gap)+"|"+N(a.step)+"|"+N(a.lock)+"|"+N(a.be)+"|"+(string)a.mins
+      +"|"+N(a.gap)+"|"+N(a.step)+"|"+N(a.lock)+"|"+N(a.exitArmed?-a.be:a.be)+"|"+(string)a.mins
       +"|"+B(a.manual)+"|"+N(a.locked)+"|"+B(a.closed)+"\r\n";
    int f=INVALID_HANDLE;
    for(int attempt=0;attempt<5;attempt++){
@@ -79,8 +79,8 @@ bool restore(){
       a.opened=I(v[6]);a.entry=D(v[7]);a.initial=D(v[8]);a.target=D(v[9]);a.volume=D(v[10]);
       a.sl=D(v[11]);a.tp=D(v[12]);a.automatic=v[13]=="1";a.trail=v[14]=="1";a.stage=(int)I(v[15]);
       a.first=D(v[16]);a.second=D(v[17]);a.finalLeg=v[18]=="1";a.release=D(v[19]);a.method=(int)I(v[20]);
-      a.gap=D(v[21]);a.step=D(v[22]);a.lock=D(v[23]);a.be=D(v[24]);a.mins=(int)I(v[25]);
-      a.manual=v[26]=="1";a.locked=D(v[27]);a.closed=v[28]=="1";a.seq=(long)FileTell(f);
+      a.gap=D(v[21]);a.step=D(v[22]);a.lock=D(v[23]);a.exitArmed=D(v[24])<0;a.be=MathAbs(D(v[24]));a.mins=(int)I(v[25]);
+      a.exitSent=v[0]=="beSent";a.manual=v[26]=="1";a.locked=D(v[27]);a.closed=v[28]=="1";a.seq=(long)FileTell(f);
       int i=find(a.id);
       if(i<0){i=ArraySize(legs);ArrayResize(legs,i+1);}
       legs[i]=a;
@@ -110,7 +110,7 @@ void yieldGroup(string group,string kind){
          a.sl=PositionGetDouble(POSITION_SL);a.tp=PositionGetDouble(POSITION_TP);
          a.volume=PositionGetDouble(POSITION_VOLUME);
       }
-      a.manual=true;a.automatic=false;a.trail=false;
+      a.manual=true;a.automatic=false;a.trail=false;a.exitArmed=false;
       record(a,kind);legs[i]=a;
    }
 }
@@ -136,7 +136,7 @@ bool reconcile(){
       }
       if(MathAbs(net)>0.0000001)return false;
       long reason=HistoryDealGetInteger(deal,DEAL_REASON);
-      if((reason!=DEAL_REASON_SL && reason!=DEAL_REASON_TP) || HistoryDealGetDouble(deal,DEAL_VOLUME)<a.volume-1e-7 ||
+      if((!a.exitSent && reason!=DEAL_REASON_SL && reason!=DEAL_REASON_TP) || HistoryDealGetDouble(deal,DEAL_VOLUME)<a.volume-1e-7 ||
          HistoryDealGetDouble(deal,DEAL_SL)!=a.sl || HistoryDealGetDouble(deal,DEAL_TP)!=a.tp)
          yieldGroup(a.group,"manual");
       legs[i].closed=true;record(legs[i],"exit");
@@ -149,12 +149,14 @@ bool groupOK(string group){
       if(legs[i].group==group && !legs[i].closed && !unchanged(legs[i]))return false;
    return true;
 }
-string sendChecked(MqlTradeRequest &r,string group){
+string sendChecked(MqlTradeRequest &r,string group,double minimum=0){
    MqlTradeCheckResult check={};
    MqlTradeResult res={};
    r.magic=Magic;r.symbol=_Symbol;
    if(!ready() || !OrderCheck(r,check))return "check-"+(string)check.retcode;
    if(!groupOK(group) || !ready())return "changed";
+   if(minimum>0 && (!PositionSelectByTicket(r.position) ||
+      PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP)<minimum))return "wait";
    if(!OrderSend(r,res) || res.retcode!=TRADE_RETCODE_DONE)return "broker-"+(string)res.retcode;
    return "OK";
 }
@@ -209,14 +211,24 @@ double exposure(){
    }
    return total;
 }
-string closeLeg(Leg &a){
+string closeLeg(Leg &a,double minimum=0){
    if(!unchanged(a))return "changed";
    MqlTradeRequest r={};
    r.action=TRADE_ACTION_DEAL;r.position=(ulong)PositionGetInteger(POSITION_TICKET);
    r.type=a.side==1?ORDER_TYPE_SELL:ORDER_TYPE_BUY;
    r.volume=a.volume;r.type_filling=ORDER_FILLING_FOK;
    r.price=SymbolInfoDouble(_Symbol,a.side==1?SYMBOL_BID:SYMBOL_ASK);
-   return sendChecked(r,a.group);
+   return sendChecked(r,a.group,minimum);
+}
+string checkExit(Leg &a){
+   if(!a.exitArmed || a.closed || !unchanged(a))return "changed";
+   if(PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP)<a.be)return "OK";
+   string result=closeLeg(a,a.be);
+   if(result=="wait")return "OK";
+   a.exitArmed=false;a.exitSent=result=="OK";
+   if(!record(a,result=="OK"?"beSent":"beFailed"))return "log";
+   if(result!="OK")Print("BE close failed ",a.id," ",result);
+   return result;
 }
 string enter(string &v[]){
    if(ArraySize(v)<21 || GetTickCount64()-lastEntry<2000)return "duplicate-or-size";
@@ -298,7 +310,28 @@ string command(string &v[]){
    Leg a=legs[k];
    if(a.seq!=I(v[5]) || a.sl!=D(v[6]) || a.tp!=D(v[7]) || a.volume!=D(v[8]) || !unchanged(a))return "refresh";
    string op=v[3];
+   if(op=="beExit" || op=="beCancel"){
+      if(op=="beExit"){
+         double target=D(v[9]);
+         if(a.exitArmed || !positive(target) || target>=1 || a.sl<=0)return "BE";
+         a.be=target;a.exitArmed=true;a.manual=true;a.trail=false;a.automatic=false;
+      }else a.exitArmed=false;
+      if(!record(a,op))return "log";
+      legs[k]=a;
+      return a.exitArmed?checkExit(legs[k]):"OK";
+   }
+   if(op=="editTrail" || op=="editFixed"){
+      double stop=P(D(v[9])),target=P(D(v[10]));
+      if(!positive(stop) || a.side*(stop-a.sl)<0 || target<0 || (target==0 && a.tp!=0))return "limits";
+      a.exitArmed=false;a.automatic=false;a.trail=op=="editTrail";a.manual=!a.trail;
+      string result="OK";
+      if(stop!=a.sl || target!=a.tp)result=modify(a,stop,target,"edit");
+      else if(!record(a,"edit"))return "log";
+      if(result=="OK")legs[k]=a;
+      return result;
+   }
    if(op=="auto" || op=="trail"){
+      a.exitArmed=false;
       if(a.sl<=0 || (op=="auto" && (a.second<=0 || a.index==0)))return "plan";
       if((op=="auto" && a.automatic) || (op=="trail" && (a.trail || a.automatic))){
          yieldGroup(a.group,"stop");return "OK";
@@ -309,16 +342,10 @@ string command(string &v[]){
       if(!record(a,"toggle"))return "log";
       legs[k]=a;return "OK";
    }
-   if(op!="close" && op!="be" && op!="edit")return "operation";
+   if(op!="close")return "operation";
    yieldGroup(a.group,"stop");
    if(!unchanged(a))return "changed";
-   if(op=="close")return closeLeg(legs[k]);
-   double sl=D(v[9]),tp=D(v[10]);
-   if(op=="be"){
-      if(sl<=0 || sl>=1)return "BE";
-      sl=a.entry+a.side*sl/(100*a.volume);tp=a.tp;
-   }else if(!positive(tp))return "TP";
-   return modify(legs[k],sl,tp,op);
+   return closeLeg(legs[k]);
 }
 void poll(){
    string name=dir+"command";
@@ -342,7 +369,10 @@ void manage(){
    if(!ready() || ArraySize(legs)==0 || t-lastMove<150)return;
    lastMove=t;
    if(!reconcile())return;
-   for(int i=0;i<ArraySize(legs);i++)trailLeg(legs[i]);
+   for(int i=0;i<ArraySize(legs);i++){
+      if(legs[i].exitArmed){checkExit(legs[i]);if(!legs[i].exitArmed)return;}
+      else trailLeg(legs[i]);
+   }
 }
 int OnInit(){
    if(MQLInfoInteger(MQL_TESTER))return INIT_FAILED;

@@ -35,11 +35,14 @@ def entry_fields(data,price):
 def action_fields(data,r,p):
     op=data['op']
     if op not in OPS or not r.get('native'):raise ValueError('Select the MT5 position directly')
-    if op in ('auto','trail') and data.get('controlVersion',0)!=r.get('controlVersion',0):
+    if op in ('auto','trail','be','edit') and data.get('controlVersion',0)!=r.get('controlVersion',0):
         raise ValueError('Refresh position')
-    return [op,int(r['id']),r['nativeSeq'],p.sl,p.tp,p.volume,
+    wire=op
+    if op=='be':wire='beCancel' if data.get('cancel') else 'beExit'
+    if op=='edit':wire='editTrail' if data.get('trail') else 'editFixed'
+    return [wire,int(r['id']),r['nativeSeq'],p.sl,p.tp,p.volume,
             positive(data['sl']) if op=='edit' else positive(data['be']) if op=='be' else 0,
-            positive(data['tp']) if op=='edit' else 0]
+            positive(data['tp']) if op=='edit' and (p.tp or data['tp']) else 0]
 
 def update(db,fields,seq,symbol):
     (kind,stamp,k,group,i,buy,opened,entry,initial,target,volume,sl,tp,auto,trail,
@@ -57,12 +60,12 @@ def update(db,fields,seq,symbol):
     plan=dict(group=group,i=int(i),auto=auto=='1',trail=trail=='1',stage=int(stage),
               first=float(first),second=float(second),finalLeg=final=='1',releasePct=float(release),
               method=METHODS[int(method)],gap=float(gap),step=float(step),lock=float(lock),
-              be=float(be),mins=int(mins),waitTP1=True)
+              be=abs(float(be)),mins=int(mins),waitTP1=True)
     if float(locked):plan['lockedAt']=float(locked)
     if not r.get('native'):
         r.update(entry=float(entry),sl=float(initial),tp=float(target),lot=float(volume),
                  time=int(opened),buy=buy=='1',symbol=symbol)
-    r.update(native=True,nativeSeq=seq,plan=plan,manual=manual=='1',expected=after,controlVersion=seq)
+    r.update(bePending=max(0,-float(be)),beFailed=kind=="beFailed",native=True,nativeSeq=seq,plan=plan,manual=manual=='1',expected=after,controlVersion=seq)
     if not r.get('end') and not int(closed):
         event(r,{'move':'Panel automation','manual':'External','edit':'Panel edit','be':'Panel BE',
                  'stop':'Panel request stop'}.get(kind,'MT5 '+kind),before or after,after,int(stamp))
