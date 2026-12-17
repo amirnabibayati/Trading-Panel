@@ -1,4 +1,6 @@
 ;(()=>{
+ const frames=['M1','M3','M5','M15','M30','H1','H4']
+ const params={fast:['EMA سریع',2,100],slow:['EMA کند',3,200],atrPeriod:['دوره ATR',2,100],rsiPeriod:['دوره RSI',2,100],lookback:['کندل‌های کف و سقف',5,200],atrFactor:['ضریب هشدار ATR',0.1,5,0.1],maxSpread:['سقف اسپرد دلار بر اونس',0,50,0.01],minRR:['حداقل پاداش به ریسک',0,10,0.1]}
  const tr=(fa,en)=>document.documentElement.lang==='en'?en:fa
  $('quoteBar').nextElementSibling.insertAdjacentHTML('beforeend','<button type="button" id="reviewOpen" hidden>بررسی ورود</button>')
  $('aiSettings').insertAdjacentHTML('beforeend',`<article><h3>دستیار بررسی ورود</h3>
@@ -11,10 +13,13 @@
  <label id="reviewBriefRow"><input type="checkbox" id="reviewBrief"> استفاده از خلاصه اخبار روز در Codex</label>
  <small id="reviewUsage"></small></div></article>
  <article><h3>تنظیمات موتور پایتون</h3>
- <p>روند با میانگین‌های نمایی ۲۰ و ۵۰ کندل بسته بررسی می‌شود.</p>
- <div class="row" dir="ltr"><label><input type="checkbox" checked disabled> M5</label>
- <label><input id="frameM15" type="checkbox"> M15</label><label><input id="frameH1" type="checkbox"> H1</label><label><input id="frameH4" type="checkbox"> H4</label></div>
- <label><input id="reviewATR" type="checkbox"> هشدار فاصله استاپ کمتر از ATR</label>
+ <label>تایم‌فریم اصلی<select id="reviewBase"><option>M1</option><option>M3</option><option selected>M5</option></select></label>
+ <div dir="ltr" id="reviewFrames">${frames.map(k=>'<label><input type="checkbox" id="frame'+k+'"> '+k+'</label>').join('')}</div>
+ <div dir="ltr" style="text-align:center">M1 · M3 · M5　|　M15 · M30　|　H1 · H4</div>
+ <small>هر گروه یک رأی دارد. اختلاف در یک گروه به معنی نیاز به بررسی است.</small>
+ <div class="grid">${Object.entries(params).map(([k,[name,min,max,step=1]])=>'<label>'+name+'<input type="number" id="param'+k+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>').join('')}</div>
+ <small>صفر برای سقف اسپرد یا حداقل پاداش به ریسک، هشدار همان معیار را خاموش می‌کند.</small>
+ <label><input id="reviewATR" type="checkbox"> هشدار فاصله استاپ کمتر از آستانه ATR</label>
  <label>هشدار قبل از خبر مهم (دقیقه)<select id="reviewMinutes"><option value="0">خاموش</option><option>5</option><option>15</option><option>30</option><option>60</option></select></label>
  <small>کنترل اسپرد و ریسک همیشه فعال است. این تنظیمات روی اجرای سفارش اثر ندارند.</small></article>`)
  document.body.insertAdjacentHTML('beforeend',`<dialog id="entryReview" aria-labelledby="reviewTitle">
@@ -29,9 +34,10 @@
  const warnings={
  ollama:['اولاما یا مدل محلی در دسترس نیست','Ollama or local model unavailable'],
  cap:['عبور از سقف ریسک حساب','Account risk cap exceeded'],budget:['عبور از بودجه ورود','Entry risk budget exceeded'],
- unprotected:['ریسک باز نامشخص است','Unknown open risk'],tight:['حداقل یک استاپ از ATR کوتاه‌تر است','A stop is inside one ATR'],
+ wide:['اسپرد بیشتر از سقف بررسی است','Spread above threshold'],reward:['پاداش به ریسک حداقل یک هدف پایین است','A reward/risk ratio is below the minimum'],
+ unprotected:['ریسک باز نامشخص است','Unknown open risk'],tight:['حداقل یک استاپ کمتر از آستانه ATR است','A stop is inside the ATR threshold'],
  spread:['فاصله استاپ از اسپرد بیشتر نیست','Stop distance does not exceed spread'],event:['خبر مهم نزدیک است','High-impact event nearby'],
- unknown:['تقویم تازه در دسترس نیست','Fresh calendar unavailable'],mixed:['روندها یک‌جهت نیستند','Mixed trends'],opposed:['حداقل دو روند مخالف‌اند','At least two opposing trends'],
+ unknown:['تقویم تازه در دسترس نیست','Fresh calendar unavailable'],mixed:['روندها یک‌جهت نیستند','Mixed trends'],opposed:['حداقل دو گروه مخالف‌اند','At least two opposing groups'],
  history:['کندل تازه و کافی در دسترس نیست','Insufficient recent bars'],quote:['قیمت تازه نیست','Stale quote'],plan:['حجم و حدها را بررسی کنید','Check lot and distances'],
  failed:['بررسی انجام نشد. اتصال و داده‌ها را بررسی کنید.','Review failed. Check connection and data.'],limit:['سقف روزانه پر شده','Daily limit reached'],expired:['بررسی منقضی شد','Review expired']}
  function settings(s){
@@ -43,7 +49,9 @@
   $('reviewMinutes').value=String(s.newsMinutes)
   $('reviewATR').checked=s.checkATR
   $('reviewBrief').checked=s.useBrief
-  for(const name of ['M15','H1','H4'])$('frame'+name).checked=s.frames.includes(name)
+  $('reviewBase').value=s.base
+  for(const k of Object.keys(params))$('param'+k).value=s[k]
+  for(const name of frames)$('frame'+name).checked=s.frames.includes(name)
   $('reviewLeft').hidden=s.provider==='off'
   $('reviewProvider').value=s.provider
   explain.textContent=tr('توضیح با ','Explain with ')+(s.provider==='ollama'?'Ollama':'Codex')
@@ -53,16 +61,24 @@
  }
  const inputs=[...$('aiSettings').querySelectorAll('input[id],select')]
  async function config(save){
+  if(save){
+   $('frame'+$('reviewBase').value).checked=true
+   if(inputs.some(el=>el.type==='number'&&(!el.value||!el.checkValidity()))||v('paramfast')>=v('paramslow')){
+    $('aiSaveStatus').textContent=tr('مقادیر را بررسی کنید. دوره سریع باید کمتر از دوره کند باشد.','Check ranges. Fast EMA must be shorter than slow EMA.')
+    return
+   }
+  }
   inputs.forEach(el=>el.disabled=true)
   $('reviewProvider').disabled=$('reviewEnabled').disabled=$('reviewMax').disabled=true
   try{
    settings(await api(save?'reviewSave':'reviewSettings',{provider:$('reviewProvider').value,enabled:$('reviewEnabled').checked,maxCalls:Number($('reviewMax').value),
     detail:$('reviewDetail').value,validity:Number($('reviewValidity').value),newsMinutes:Number($('reviewMinutes').value),
     useBrief:$('reviewBrief').checked,checkATR:$('reviewATR').checked,
-    frames:['M5',...['M15','H1','H4'].filter(name=>$('frame'+name).checked)]}))
+    base:$('reviewBase').value,frames:frames.filter(name=>$('frame'+name).checked),
+    ...Object.fromEntries(Object.keys(params).map(k=>[k,v('param'+k)]))}))
    if(save)$('aiSaveStatus').textContent=tr('تنظیمات ذخیره شد ✓','Settings saved ✓')
   }catch(e){if(cfg)settings(cfg);$('reviewUsage').textContent=e.message}
-  finally{inputs.forEach(el=>el.disabled=false)}
+  finally{inputs.forEach(el=>el.disabled=false);if(cfg)$('frame'+cfg.base).disabled=true}
  }
  window.saveEntryReview=()=>config(true)
  inputs.forEach(el=>el.onchange=window.saveEntryReview)
@@ -87,9 +103,9 @@
   if(r.detail!=='short'){
   const trends=Object.entries(r.frames).map(([k,t])=>k+' '+(t.direction===1?'↑':t.direction===-1?'↓':'→')).join('   ')
   line(trends,'bdi')
-  const m=r.frames.M5
-  line('M5   ATR₁₄ '+m.atr+'   RSI₁₄ '+m.rsi,'bdi')
-  line(tr('کف و سقف ۲۰ کندل ','20-bar range ')+m.low+' – '+m.high)
+  const m=r.frames[r.base],opts=r.settings
+  line(r.base+' · EMA '+opts.fast+'/'+opts.slow+' · ATR('+opts.atrPeriod+') '+m.atr+' · RSI('+opts.rsiPeriod+') '+m.rsi,'bdi')
+  line(tr('کف و سقف ','Range ')+opts.lookback+' · '+m.low+' – '+m.high)
   line(tr('ریسک ورود / باز (دلار) ','Entry / open risk (USD) ')+r.risk+' / '+(r.openRisk??'—'))
   line(tr('پاداش به ریسک ','Reward / risk ')+r.ratios.join(' · '))
   }else line(tr('ریسک ورود (دلار) ','Entry risk (USD) ')+r.risk)

@@ -7,8 +7,8 @@ import time
 
 def bars(symbol,frame,offset,n):
     assert offset==1
-    return [dict(high=2901+i,low=2899+i,close=2900+i,time=int(time.time())-300) for i in range(n)]
-m=NS(TIMEFRAME_M5=5,TIMEFRAME_M15=15,TIMEFRAME_H1=60,TIMEFRAME_H4=240,
+    return [dict(high=2901+i,low=2899+i,close=2900+i,time=int(time.time())-frame*60) for i in range(n)]
+m=NS(TIMEFRAME_M1=1,TIMEFRAME_M3=3,TIMEFRAME_M30=30,TIMEFRAME_M5=5,TIMEFRAME_M15=15,TIMEFRAME_H1=60,TIMEFRAME_H4=240,
      copy_rates_from_pos=bars,symbol_info_tick=lambda s:NS(ask=3020.1,bid=3020,time=int(time.time())),
      order_calc_profit=lambda side,s,lot,p,sl:-abs(sl-p)*lot*100)
 plan=dict(op="reviewStart",d=1,lot=.01,guard=True,cap=50,legs=[dict(s=4,t=t) for t in (5,10,15)])
@@ -56,3 +56,20 @@ with TemporaryDirectory() as tmp:
         except ValueError:pass
         else:raise AssertionError(k)
 print('PASS saved review options, local-only and input checks')
+
+from entry_review import alignment,FRAMES,review_options
+frames={k:dict(direction=1 if v<=300 else -1) for k,v in FRAMES.items()}
+assert alignment(frames,'M5',1)=='opposed'
+frames['M15']['direction']=1
+assert alignment(frames,'M5',1)=='mixed'
+with TemporaryDirectory() as tmp:
+    for base in ('M1','M3','M5'):
+        opts=dict(frames=list(FRAMES),base=base,fast=9,slow=21,atrPeriod=7,rsiPeriod=10,lookback=12,atrFactor=3,minRR=2,maxSpread=.05,newsMinutes=0)
+        r=assess(m,'XAUUSD',plan,Path(tmp),0,opts)
+        assert len(r['frames'])==7 and r['base']==base
+        assert set(r['flags'])=={'wide','reward','tight'}
+    for k,v in [('slow',9),('atrPeriod',0),('maxSpread',-1),('base','H4')]:
+        try:review_options(dict(opts,**{k:v}))
+        except ValueError:pass
+        else:raise AssertionError(k)
+print('PASS all seven frames, group conflicts, thresholds and three base options')

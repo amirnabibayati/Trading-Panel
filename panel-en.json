@@ -570,9 +570,20 @@
   "اعتبار نتیجه (ثانیه)": "Validity (seconds)",
   "استفاده از خلاصه اخبار روز در Codex": "Include today’s news summary in Codex",
   "تنظیمات موتور پایتون": "Python engine settings",
-  "هشدار فاصله استاپ کمتر از ATR": "Warn if stop distance is below ATR",
+  "هشدار فاصله استاپ کمتر از آستانه ATR": "Warn below the ATR threshold",
   "هشدار قبل از خبر مهم (دقیقه)": "High-impact news warning (minutes before)",
   "کنترل اسپرد و ریسک همیشه فعال است. این تنظیمات روی اجرای سفارش اثر ندارند.": "Spread and risk checks stay on. These preferences do not change order execution.",
   "روند با میانگین‌های نمایی ۲۰ و ۵۰ کندل بسته بررسی می‌شود.": "Trend uses 20 and 50 period exponential averages of closed bars.",
-  "بررسی اولیه با پایتون انجام می‌شود. توضیح مدل فقط با درخواست شما اجرا می‌شود.": "Python runs the initial checks. Model explanations run only on request."
+  "بررسی اولیه با پایتون انجام می‌شود. توضیح مدل فقط با درخواست شما اجرا می‌شود.": "Python runs the initial checks. Model explanations run only on request.",
+  "تایم‌فریم اصلی": "Primary timeframe",
+  "EMA سریع": "Fast EMA",
+  "EMA کند": "Slow EMA",
+  "دوره ATR": "ATR period",
+  "دوره RSI": "RSI period",
+  "کندل‌های کف و سقف": "Range lookback",
+  "ضریب هشدار ATR": "ATR multiplier",
+  "سقف اسپرد دلار بر اونس": "Max spread (USD/oz)",
+  "حداقل پاداش به ریسک": "Min reward/risk",
+  "هر گروه یک رأی دارد. اختلاف در یک گروه به معنی نیاز به بررسی است.": "Each group has one vote. Disagreement requires review.",
+  "صفر برای سقف اسپرد یا حداقل پاداش به ریسک، هشدار همان معیار را خاموش می‌کند.": "Zero disables the corresponding spread or reward/risk warning."
 }

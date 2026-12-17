@@ -47,14 +47,16 @@ def local_entry(r,lang):
      'budget':('ریسک ورود از بودجه تعیین‌شده بیشتر است.','Entry risk exceeds the budget.'),
      'unprotected':('ریسک پوزیشن‌های باز قابل محاسبه نیست.','Open risk cannot be calculated.'),
      'spread':('اسپرد حداقل به اندازه یک فاصله استاپ است.','Spread equals or exceeds a stop distance.'),
-     'tight':('فاصله یکی از استاپ‌ها کمتر از نوسان معمول پنج دقیقه است.','A stop is inside the five-minute average true range.'),
+     'wide':('اسپرد از سقف بررسی بیشتر است.','Spread exceeds the review threshold.'),
+     'reward':('نسبت پاداش به ریسک یکی از اهداف پایین است.','A target falls below the reward/risk threshold.'),
+     'tight':('فاصله یکی از استاپ‌ها کمتر از حد تنظیم‌شده بر مبنای ATR است.','A stop is inside the configured ATR threshold.'),
      'event':('رویداد مهم نزدیک است و نوسان می‌تواند تغییر کند.','A nearby event may change volatility.'),
      'unknown':('تقویم تازه نیست و ریسک خبر نامشخص است.','Event risk is unknown because the calendar is stale.'),
      'mixed':('تأیید یکپارچه میان تایم‌فریم‌ها وجود ندارد.','Time frames lack consistent confirmation.'),
-     'opposed':('دست‌کم دو روند مخالف جهت انتخابی‌اند.','At least two trends oppose the selected direction.'),
+     'opposed':('دست‌کم دو گروه روند مخالف جهت انتخابی‌اند.','At least two groups oppose the selected direction.'),
      'trend':('هم‌جهتی میانگین‌ها مبتنی بر کندل‌های گذشته است و ادامه روند را تضمین نمی‌کند.','Moving averages reflect past candles and do not guarantee continuation.'),
      'volatility':('نوسان اخیر با دامنه حرکت بعدی یکسان نیست.','Recent volatility does not predict the next range.')}
     keys=r['flags'] or ['trend','volatility']
     k=focus('Select the most important risk to explain for this gold setup. Prioritize risk limits.',{k:notes[k][1] for k in keys})
     if r.get('detail')=='short':return 'Ollama · '+notes[k][int(en)]
-    return 'Ollama · '+notes[k][int(en)]+'\nM5 ATR '+str(r['frames']['M5']['atr'])+' · Spread '+str(r['spread'])
+    return 'Ollama · '+notes[k][int(en)]+'\n'+r['base']+' ATR '+str(r['frames'][r['base']]['atr'])+' · Spread '+str(r['spread'])
