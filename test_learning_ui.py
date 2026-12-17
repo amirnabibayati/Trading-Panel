@@ -4,17 +4,28 @@ from tempfile import TemporaryDirectory
 import subprocess
 with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     page=Path(tmp)/'test.html'
+    desk=Path('desk.js').read_text('utf8')
+    navigation=desk[desk.index('function tab(i)'):desk.index('function toggleSettings')]
     page.write_text("""<html lang="fa"><meta charset="utf-8"><body>
-    <div id="learningBox"></div><button id="savePrefs"></button>
+    <nav></nav><button id="settingsMenu"></button><section></section><section></section>
+    <section id="panelSettings"><div id="aiSettings"></div></section><section></section><section></section><button id="savePrefs"></button>
     <script>
     const $=id=>document.getElementById(id),feed={binding:'fake'},busy=false,settings={}
+    const sections=document.querySelectorAll('section')
+    function render(){}
     async function api(op,d){
+      if(op==='labConfig')return {profile:'balanced',quote:200,signal:12}
       if(d.action==='save')settings[d.source]=d.engine
       return {engine:settings[d.source]||'stats',history:[],mode:'manual',count:50,postMinutes:15}
     }
-    </script><script>"""+Path('learning.js').read_text('utf8')+"""</script>
+    </script><script>"""+navigation+Path('lab.js').read_text('utf8')+Path('learning.js').read_text('utf8')+"""</script>
     <script>
     (async()=>{
+      await Promise.resolve()
+      tab(2)
+      if(!$('learningPage').hidden||!$('aiSettings').contains($('labSave'))||$('aiSettings').contains($('learningBox')))throw Error('settings')
+      document.querySelector('nav button[data-page="5"]').click()
+      if($('learningPage').hidden||!$('panelSettings').hidden||!$('learningPage').contains($('labDeep')))throw Error('tab')
       await Promise.resolve()
       for(const src of ['combined','market','journal']){
         document.querySelector('#memoryChoices [value='+src+']').click()

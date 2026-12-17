@@ -1,8 +1,7 @@
 ;(()=>{
  const tr=(fa,en)=>document.documentElement.lang==='en'?en:fa
- const box=document.createElement('article')
- box.id='researchLab'
- box.innerHTML=`
+ const performanceBox=document.createElement('article')
+ performanceBox.innerHTML=`
  <h3>عملکرد و منابع سیستم</h3>
  <label>حالت عملکرد<select id="labProfile"><option value="eco">سبک</option><option value="balanced" selected>متعادل</option><option value="fast">سریع</option><option value="custom">سفارشی</option></select></label>
  <div class="grid"><label>قیمت خانه (میلی‌ثانیه)<input id="labQuote" type="number" min="100" max="1000" value="200"></label>
@@ -10,7 +9,12 @@
  <small>زمان‌بندی سفارش و مدیریت حدها مستقل است.</small>
  <button type="button" id="labSave">ذخیره عملکرد</button>
  <p dir="ltr" id="labUsage"></p>
- <h3>یادگیری و بهینه‌سازی</h3>
+ <small role="status" id="performanceStatus"></small>`
+ $('aiSettings').append(performanceBox)
+ document.querySelector('nav').insertAdjacentHTML('beforeend','<button type="button" data-page="5" onclick="tab(5)">یادگیری</button>')
+ sections[4].insertAdjacentHTML('afterend','<section hidden id="learningPage"><article id="researchLab"></article></section>')
+ const box=$('researchLab')
+ box.innerHTML=`<h3>یادگیری و بهینه‌سازی</h3>
  <div class="grid"><div id="learningBox" style="grid-column:1/-1"></div>
 
  <button type="button" data-task="test">بک‌تست ژورنال</button>
@@ -20,7 +24,7 @@
  <small>با اجرای تحلیل، آمار تجمیعی معاملات و کارایی به موتور انتخابی داده می‌شود. Codex آنلاین است. پیشنهادها خودکار اعمال نمی‌شوند.</small>
  <button type="button" id="labDeep" disabled>اجرای تحلیل عمیق</button>
  <p id="labResult" style="white-space:pre-wrap;overflow-wrap:anywhere" dir="auto" role="status"></p>`
- $('aiSettings').append(box)
+
  const profile=$('labProfile'),quote=$('labQuote'),signal=$('labSignal'),result=$('labResult'),provider=$('labProvider')
  let running=false,key,seq=0
  function buttons(){
@@ -42,7 +46,7 @@
    if(n!==seq||(op!=='labConfig'&&account!==feed?.binding))return
    if(op==='labConfig'||op==='labSave'){
     profile.value=s.profile;quote.value=s.quote;signal.value=s.signal;window.quoteDelay=s.quote;change()
-    if(op==='labSave')result.textContent=tr('ذخیره شد','Saved')
+    if(op==='labSave')$('performanceStatus').textContent=tr('ذخیره شد','Saved')
     return
    }
    $('labUsage').textContent='CPU '+(s.cpu??'—')+'% · RAM '+(s.ram??'—')+'% · '+(s.freeMB??'—')+' MB free · Last quote RTT '+(window.quoteRoundTrip??'—')+' ms'
@@ -50,7 +54,7 @@
    if(s.busy)result.textContent=tr('در حال اجرا…','Running…')
    else if(s.failed)result.textContent=tr('اجرا ناموفق بود. موتور انتخابی و ژورنال را بررسی کنید.','Check provider and journal.')
    else if(s.text)result.textContent=s.text
-  }catch(e){if(n===seq){running=false;result.textContent=e.message}}
+  }catch(e){if(n===seq){running=false;$(op==='labSave'||op==='labConfig'?'performanceStatus':'labResult').textContent=e.message}}
   finally{buttons()}
  }
  $('labSave').onclick=()=>request('labSave')
@@ -71,6 +75,6 @@
  request('labConfig')
  setInterval(()=>{
   if(key!==feed?.binding){key=feed?.binding;result.textContent='';running=false;buttons()}
-  if(key&&!document.hidden&&box.getClientRects().length&&!busy)request('labStatus')
+  if(key&&!document.hidden&&(box.getClientRects().length||performanceBox.getClientRects().length)&&!busy)request('labStatus')
  },3000)
 })()

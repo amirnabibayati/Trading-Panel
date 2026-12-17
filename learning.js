@@ -261,7 +261,6 @@
   }
   if(!document.hidden&&box.getClientRects().length&&!busy)request()
  }
- $('savePrefs').addEventListener('click',()=>{if(!$('aiSettings').hidden&&dirty)request('save')})
  poll()
  setInterval(poll,2500)
 })()
