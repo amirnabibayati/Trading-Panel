@@ -585,5 +585,9 @@
   "سقف اسپرد دلار بر اونس": "Max spread (USD/oz)",
   "حداقل پاداش به ریسک": "Min reward/risk",
   "هر گروه یک رأی دارد. اختلاف در یک گروه به معنی نیاز به بررسی است.": "Each group has one vote. Disagreement requires review.",
-  "صفر برای سقف اسپرد یا حداقل پاداش به ریسک، هشدار همان معیار را خاموش می‌کند.": "Zero disables the corresponding spread or reward/risk warning."
+  "صفر برای سقف اسپرد یا حداقل پاداش به ریسک، هشدار همان معیار را خاموش می‌کند.": "Zero disables the corresponding spread or reward/risk warning.",
+  "فعال‌سازی دستیار و نمایش در خانه": "Enable assistant and show on Home",
+  "رنگ دکمه بررسی ورود": "Entry review indicator",
+  "بدون رنگ": "No indicator",
+  "سبز برای خرید، قرمز برای فروش و بی‌رنگ برای نبود تأیید. این نشانگر سفارش نمی‌فرستد.": "Green for buy, red for sell, uncolored without confirmation. This indicator never submits orders."
 }

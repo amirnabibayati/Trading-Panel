@@ -108,3 +108,13 @@ html[data-theme=light] #entryReview{background:white;color:#142e45}
 #reviewFrames label{background:color-mix(in srgb,var(--accent) 7%,transparent);text-align:center;border-radius:8px;padding:5px 0}
 #reviewFrames label:has(:checked){color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 #aiSettings input[type=number]{width:100%;min-width:0}
+
+#reviewFrames input:checked{accent-color:#1cab85}
+#reviewFrames label.baseFrame{box-shadow:inset 0 0 0 2px var(--accent)}
+#reviewFrames label.baseFrame:after{display:block;content:"اصلی";font-size:11px}
+html[lang=en] #reviewFrames label.baseFrame:after{content:"Base"}
+#reviewOpen:not([data-side]){background:transparent;color:inherit;border-color:var(--line)}
+#reviewOpen[data-side=buy]{background:#087452;color:white;border-color:#27be88}
+#reviewOpen[data-side=sell]{background:#b12c48;color:white;border-color:#f27083}
+#reviewOpen[data-side=buy]:before{content:'↑ '}
+#reviewOpen[data-side=sell]:before{content:'↓ '}

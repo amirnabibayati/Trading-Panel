@@ -4,7 +4,9 @@
  const tr=(fa,en)=>document.documentElement.lang==='en'?en:fa
  $('quoteBar').nextElementSibling.insertAdjacentHTML('beforeend','<button type="button" id="reviewOpen" hidden>بررسی ورود</button>')
  $('aiSettings').insertAdjacentHTML('beforeend',`<article><h3>دستیار بررسی ورود</h3>
- <label><input id="reviewEnabled" type="checkbox"> نمایش در خانه</label>
+ <label><input id="reviewEnabled" type="checkbox"> فعال‌سازی دستیار و نمایش در خانه</label>
+ <label>رنگ دکمه بررسی ورود<select id="reviewSignal"><option value="off">بدون رنگ</option><option value="python">Python</option><option value="combined">Python + Ollama</option></select></label>
+ <small>سبز برای خرید، قرمز برای فروش و بی‌رنگ برای نبود تأیید. این نشانگر سفارش نمی‌فرستد.</small>
  <label>موتور دستیار ورود<select id="reviewProvider"><option value="off">Python · فقط محلی</option><option value="codex">Python + Codex</option><option value="ollama">Python + Ollama</option></select></label>
  <p>بررسی اولیه با پایتون انجام می‌شود. توضیح مدل فقط با درخواست شما اجرا می‌شود.</p>
  <div class="grid"><label>نمایش نتیجه<select id="reviewDetail"><option value="short">خلاصه و سریع</option><option value="full">تفصیلی</option></select></label>
@@ -42,6 +44,9 @@
  failed:['بررسی انجام نشد. اتصال و داده‌ها را بررسی کنید.','Review failed. Check connection and data.'],limit:['سقف روزانه پر شده','Daily limit reached'],expired:['بررسی منقضی شد','Review expired']}
  function settings(s){
   cfg=s
+  $('reviewSignal').value=s.signal
+  if(!s.enabled||s.signal==='off')neutral()
+  if(!s.enabled&&dialog.open)dialog.close()
   $('reviewModelOptions').hidden=s.provider==='off'
   $('reviewBriefRow').hidden=s.provider!=='codex'
   $('reviewDetail').value=s.detail
@@ -51,7 +56,12 @@
   $('reviewBrief').checked=s.useBrief
   $('reviewBase').value=s.base
   for(const k of Object.keys(params))$('param'+k).value=s[k]
-  for(const name of frames)$('frame'+name).checked=s.frames.includes(name)
+  for(const name of frames){
+   const el=$('frame'+name)
+   el.checked=s.frames.includes(name)
+   el.parentElement.classList.toggle('baseFrame',name===s.base)
+   el.parentElement.title=name===s.base?tr('تایم‌فریم اصلی','Primary timeframe'):''
+  }
   $('reviewLeft').hidden=s.provider==='off'
   $('reviewProvider').value=s.provider
   explain.textContent=tr('توضیح با ','Explain with ')+(s.provider==='ollama'?'Ollama':'Codex')
@@ -62,8 +72,15 @@
  const inputs=[...$('aiSettings').querySelectorAll('input[id],select')]
  async function config(save){
   if(save){
-   $('frame'+$('reviewBase').value).checked=true
-   if(inputs.some(el=>el.type==='number'&&(!el.value||!el.checkValidity()))||v('paramfast')>=v('paramslow')){
+   neutral()
+   const base=$('reviewBase')
+   if(cfg&&base.value===cfg.base&&!$('frame'+base.value).checked){
+    const other=['M5','M3','M1'].find(k=>$('frame'+k).checked)
+    if(other)base.value=other
+    else{$('frame'+base.value).checked=true;$('aiSaveStatus').textContent=tr('ابتدا تایم‌فریم اصلی دیگری انتخاب کنید','Select another primary timeframe first');return}
+   }
+   $('frame'+base.value).checked=true
+   if($('reviewEnabled').checked&&(inputs.some(el=>el.type==='number'&&(!el.value||!el.checkValidity()))||v('paramfast')>=v('paramslow'))){
     $('aiSaveStatus').textContent=tr('مقادیر را بررسی کنید. دوره سریع باید کمتر از دوره کند باشد.','Check ranges. Fast EMA must be shorter than slow EMA.')
     return
    }
@@ -71,14 +88,20 @@
   inputs.forEach(el=>el.disabled=true)
   $('reviewProvider').disabled=$('reviewEnabled').disabled=$('reviewMax').disabled=true
   try{
-   settings(await api(save?'reviewSave':'reviewSettings',{provider:$('reviewProvider').value,enabled:$('reviewEnabled').checked,maxCalls:Number($('reviewMax').value),
+   if(save&&!$('reviewEnabled').checked&&cfg){
+    button.hidden=true
+    settings(await api('reviewSave',{...cfg,enabled:false,op:'reviewSave'}))
+    $('aiSaveStatus').textContent=tr('تنظیمات ذخیره شد ✓','Settings saved ✓')
+    return
+   }
+   settings(await api(save?'reviewSave':'reviewSettings',{signal:$('reviewSignal').value,provider:$('reviewProvider').value,enabled:$('reviewEnabled').checked,maxCalls:Number($('reviewMax').value),
     detail:$('reviewDetail').value,validity:Number($('reviewValidity').value),newsMinutes:Number($('reviewMinutes').value),
     useBrief:$('reviewBrief').checked,checkATR:$('reviewATR').checked,
     base:$('reviewBase').value,frames:frames.filter(name=>$('frame'+name).checked),
     ...Object.fromEntries(Object.keys(params).map(k=>[k,v('param'+k)]))}))
    if(save)$('aiSaveStatus').textContent=tr('تنظیمات ذخیره شد ✓','Settings saved ✓')
   }catch(e){if(cfg)settings(cfg);$('reviewUsage').textContent=e.message}
-  finally{inputs.forEach(el=>el.disabled=false);if(cfg)$('frame'+cfg.base).disabled=true}
+  finally{inputs.forEach(el=>el.disabled=false)}
  }
  window.saveEntryReview=()=>config(true)
  inputs.forEach(el=>el.onchange=window.saveEntryReview)
@@ -143,5 +166,54 @@
  $('reviewOpen').onclick=()=>{dialog.showModal();update();timer=setInterval(update,1000);config(false)}
  $('reviewClose').onclick=()=>dialog.close()
  dialog.onclose=()=>{clearInterval(timer);cycle++;working=false;result=null;body.replaceChildren();message.textContent=''}
+ const button=$('reviewOpen')
+ let signal=null,inFlight=false,next=0,generation=0
+ function neutral(){
+  signal=null;generation++;next=0
+  delete button.dataset.side
+  button.title=tr('بدون پیشنهاد','No suggestion')
+ }
+ function allowed(){
+  return cfg?.enabled&&cfg.signal!=='off'&&connected&&feed?.binding&&feed.enabled&&
+   feed.mode===selectedMode&&!$('home').hidden&&!document.hidden&&!dialog.open&&!button.hidden
+ }
+ function currentPlan(){
+  const {legs,lot}=estimate()
+  return {legs,lot,guard:$('guard').checked,cap:v('cap'),limit:$('mode').selectedIndex?v('size'):null}
+ }
+ async function refreshSignal(){
+  if(!allowed()){if(signal||inFlight)neutral();return}
+  if(signal){
+   const price=signal.direction>0?feed.ask:feed.bid
+   if(signal.key!==feed.binding||Date.now()/1000-signal.stamp>20||
+      Math.abs(price-signal.price)>Math.max(.01,signal.atr*.5)||feed.risk==null||
+      (cfg.maxSpread>0&&feed.spread>cfg.maxSpread))neutral()
+  }
+  if(inFlight||Date.now()<next)return
+  const serial=generation,key=feed.binding
+  inFlight=true
+  try{
+   const plan=currentPlan()
+   const s=await api('reviewSignal',plan)
+   if(serial!==generation||!allowed()||key!==feed.binding)return
+   if(s.busy){next=Date.now()+1500;return}
+   if(!s.direction||Date.now()/1000-s.stamp>20||feed.risk==null||
+      Math.abs((s.direction>0?feed.ask:feed.bid)-s.price)>Math.max(.01,s.atr*.5)||
+      (cfg.maxSpread>0&&feed.spread>cfg.maxSpread)){
+    neutral();next=Date.now()+4000
+    if(s.reason)button.title=tr(...(warnings[s.reason]||[tr('بدون تأیید','No confirmation'),'No confirmation']))
+    return
+   }
+   signal={...s,key}
+   button.dataset.side=s.direction===1?'buy':'sell'
+   button.title=s.direction===1?tr('هم‌راستایی برای خرید','Buy alignment'):tr('هم‌راستایی برای فروش','Sell alignment')
+   next=Date.now()+4000
+  }catch{neutral();next=Date.now()+5000}
+  finally{inFlight=false}
+ }
+ document.addEventListener('change',neutral)
+ window.addEventListener('quoteLost',neutral)
+ document.addEventListener('visibilitychange',neutral)
+ setInterval(refreshSignal,1500)
  config(false)
 })()

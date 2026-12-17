@@ -73,3 +73,22 @@ with TemporaryDirectory() as tmp:
         except ValueError:pass
         else:raise AssertionError(k)
 print('PASS all seven frames, group conflicts, thresholds and three base options')
+
+from entry_review import Indicator
+with TemporaryDirectory() as tmp,patch('entry_review.assess') as evaluate,patch('local_ai.confirm_direction',return_value=1) as local:
+    engine_r=Indicator()
+    cfg=review_options({})
+    args=(m,'XAUUSD',plan,Path(tmp),0,cfg,0)
+    evaluate.return_value=dict(base='M5',state='aligned',d=1,candle=123,stamp=time.time(),price=3000,frames={'M5':dict(atr=2)})
+    assert engine_r.evaluate(*args)['direction']==1
+    assert engine_r.evaluate(*args)['direction']==1 and local.call_count==1
+    evaluate.return_value['d']=-1
+    assert engine_r.evaluate(*args)['direction']==0
+    evaluate.return_value['candle']=124
+    local.return_value=-1
+    assert engine_r.evaluate(*args)['direction']==-1
+    evaluate.return_value['stamp']-=25
+    assert engine_r.evaluate(*args)['direction']==0
+    assert engine_r.poll(None,None,None,{'enabled':False})['direction']==0
+    assert engine_r.poll(None,None,None,{'enabled':True,'signal':'off'})['direction']==0
+print('PASS green, red, neutral, stale, disabled and one local call per candle')

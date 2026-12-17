@@ -60,3 +60,19 @@ def local_entry(r,lang):
     k=focus('Select the most important risk to explain for this gold setup. Prioritize risk limits.',{k:notes[k][1] for k in keys})
     if r.get('detail')=='short':return 'Ollama · '+notes[k][int(en)]
     return 'Ollama · '+notes[k][int(en)]+'\n'+r['base']+' ATR '+str(r['frames'][r['base']]['atr'])+' · Spread '+str(r['spread'])
+
+def confirm_direction(result):
+    descriptions=[]
+    for k,t in result['frames'].items():
+        trend={1:'up',-1:'down',0:'flat'}[t['direction']]
+        strength='up' if t['rsi']>50 else 'down' if t['rsi']<50 else 'flat'
+        descriptions.append(f"{k}: EMA {trend}, RSI momentum {strength}.")
+    # Python supplies direction. The model can only corroborate it or abstain.
+    signs={t['direction'] for t in result['frames'].values()}
+    if len(signs)!=1 or 0 in signs:return 0
+    d=next(iter(signs))
+    if any((t['rsi']-50)*d<=0 for t in result['frames'].values()):return 0
+    word='up' if d==1 else 'down'
+    key=focus(' '.join(descriptions)+f' Are all listed readings {word}? Select yes for agreement, no for conflict.',
+              {'yes':'all agree','no':'conflicting readings'})
+    return d if key=='yes' else 0

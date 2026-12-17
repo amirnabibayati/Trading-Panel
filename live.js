@@ -323,6 +323,29 @@ async function command(op,args={}){
  }catch(e){status(e.message);if(op==='bind')connected=false;return false}
  finally{busy=false;toggle()}
 }
+function applyQuote(target,tick){
+ if(!tick||tick.tickMs<target.tickMs||!(tick.ask>=tick.bid&&tick.bid>0))return
+ Object.assign(target,{tickMs:tick.tickMs,bid:tick.bid,ask:tick.ask,spread:tick.ask-tick.bid})
+ if($('price').textContent!==f(tick.bid))$('price').textContent=f(tick.bid)
+ const label=window.panelText('اسپرد '+f(target.spread)+' دلار')
+ if($('spread').textContent!==label)$('spread').textContent=label
+}
+async function quickQuote(){
+ if(document.hidden||$('home').hidden||!connected||busy||!feed?.binding||selectedMode!==feed.mode)return
+ const binding=feed.binding
+ try{
+  const tick=await api('quote')
+  if(connected&&feed.binding===binding&&selectedMode===feed.mode)applyQuote(feed,tick)
+ }catch{
+  if(feed?.binding===binding){
+   $('price').textContent='—';$('spread').textContent='—'
+   connected=false;toggle();window.dispatchEvent(new Event('quoteLost'))
+  }
+ }
+}
+async function quoteLoop(){
+ try{await quickQuote()}finally{setTimeout(quoteLoop,200)}
+}
 async function poll(){
  if(busy)return
  busy=true
@@ -330,6 +353,7 @@ async function poll(){
   const next=await api('state',{rendered:!!feed&&$('badge').textContent.includes(modeName(feed.mode))})
   if(!connected)status('')
   if(next.error)status(next.error)
+  if(feed?.binding===next.binding&&feed.tickMs>next.tickMs)applyQuote(next,feed)
   feed=next;selectedMode=next.mode;connected=true;render()
  }catch(e){
   connected=false;status(e.message+' • تنظیمات ← پیشرفته')
@@ -679,7 +703,7 @@ async function mountCharts(id){
   })
  }catch(e){group.append('بارگذاری عکس‌ها انجام نشد. پنل را ببندید و دوباره باز کنید.')}
 }
-toggle();window.addEventListener('DOMContentLoaded',()=>{poll();setInterval(poll,1200)})
+toggle();window.addEventListener('DOMContentLoaded',()=>{poll();setInterval(poll,1200);quoteLoop()})
 
 async function syncCalendar(){
  let delay=900000

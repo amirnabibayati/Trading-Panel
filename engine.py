@@ -234,4 +234,4 @@ def snapshot():
                 r.update(exitReason=reason,end=deals[-1].time,current=deals[-1].price,pnl=round(sum(x.profit+x.commission+x.swap+x.fee for x in deals),2))
                 save()
             out.append(r)
-    return dict(mode=selected,symbol=symbol,broker=a.company,balance=a.balance,enabled=enabled,ask=tick.ask,bid=tick.bid,spread=round(tick.ask-tick.bid,2),rows=out,risk=risk(ps),floating=a.profit,net=round(a.equity-base,2))
+    return dict(mode=selected,symbol=symbol,broker=a.company,balance=a.balance,enabled=enabled,tickMs=tick.time_msc,ask=tick.ask,bid=tick.bid,spread=round(tick.ask-tick.bid,2),rows=out,risk=risk(ps),floating=a.profit,net=round(a.equity-base,2))

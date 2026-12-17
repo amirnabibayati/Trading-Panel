@@ -100,6 +100,12 @@ class Handler(BaseHTTPRequestHandler):
             if op not in ('bind','state'):
                 e.account()
                 e.check(data['mode']==e.selected and data['binding']==e.bound,'اتصال را تأیید کنید')
+                if op=='quote':
+                    tick=e.quote()
+                    return self.reply(json.dumps(dict(bid=tick.bid,ask=tick.ask,tickMs=tick.time_msc)).encode())
+                if op=='reviewSignal':
+                    signal=reviewer.indicator.poll(e,data,root,reviewer.settings(data))
+                    return self.reply(json.dumps(signal).encode())
                 if op in ('reviewStart','reviewPoll','reviewExplain'):
                     return self.reply(json.dumps(reviewer.handle(e,data,briefing.data)).encode())
                 if op=='newsMoves':
