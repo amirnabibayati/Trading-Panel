@@ -115,6 +115,8 @@ class Memories:
             if action=='accept' and (key not in self.checked or self.checked[key]!=data.get('compared')):
                 raise ValueError('Compare first')
             result=status(folder,source,action,data)
-            if action in ('accept','reject','rollback'):self.checked.pop(key,None)
+            if action in ('accept','reject','rollback','restore','prune'):
+                self.checked.pop(key,None)
+                self.messages.pop(key,None)
         return dict(result,source=source,busy=lab.busy(),issue=self.error,
                     message=self.messages.get((folder,source)) if action=='status' else None)

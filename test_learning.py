@@ -108,3 +108,35 @@ with TemporaryDirectory() as tmp:
     lab.pool.shutdown()
     service.pool.shutdown()
 print('PASS automatic capture and training, position gate, server-side comparison and approval')
+
+with TemporaryDirectory() as tmp:
+    path=Path(tmp)
+    def change(action,**extra):
+        st=status(path,j)
+        args=dict(active=st['active'],pending=st['pending'],confirmed=True,compared=st['pending'],
+                  newer=st['newer'],last=st['last'])
+        return status(path,j,action,dict(args,**extra))
+    collect(path,[group(i) for i in range(1,30)],(100,99,100),signal(100))
+    for i in range(30,34):
+        collect(path,[group(i)],None)
+        assert train(path,j)=='ready'
+        st=change('reject' if i==31 else 'accept')
+    assert st['history']==[3,1] and st['active']==4
+    expect_error(lambda:change('rollback',target=2))
+    expect_error(lambda:change('rollback',target=0))
+    assert change('rollback',target=1)['active']==1
+    assert change('restore',target=3)['active']==3
+    assert change('restore',target=4)['active']==4
+    assert change('rollback',target=1)['newer']==3
+    expect_error(lambda:change('prune',confirmed=False))
+    expect_error(lambda:change('prune',last=5))
+    expect_error(lambda:change('prune',newer=2))
+    st=change('prune')
+    assert st['active']==st['last']==1 and not st['forward'] and st['total']==33
+    assert status(path,m)['opened']==1 and train(path,j)=='same'
+    collect(path,[group(34)],None)
+    assert train(path,j)=='ready'
+    st=status(path,j)
+    assert st['pending']==5 and st['report']['base']==1
+    assert change('prune')['pending']==0 and status(path,j)['total']==34
+    print('PASS two approved predecessors, restore, confirmed pruning, isolated samples, stable IDs and baseline')

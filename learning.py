@@ -146,35 +146,68 @@ def train(folder,source,automatic=False):
                 b[1]+=1
         report=dict(base=c['active'],fit=len(fit),test=len(test),cutoff=cutoff,
                     old=metrics(test,model(db,c['active'])),new=metrics(test,weights))
-        v=db.execute('INSERT INTO versions(created,model,report) VALUES(?,?,?)',
-                     (int(time.time()),json.dumps(weights),json.dumps(report))).lastrowid
-        c.update(pending=v,seen=total,period=period(c['mode'],stamp))
+        v=max(c.get('serial',0),db.execute('SELECT IFNULL(MAX(id),0) FROM versions').fetchone()[0])+1
+        db.execute('INSERT INTO versions VALUES(?,?,?,?)',
+                   (v,int(time.time()),json.dumps(weights),json.dumps(report)))
+        c.update(serial=v,pending=v,seen=total,period=period(c['mode'],stamp))
         return 'ready'
 
 def count(db):
     return db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL').fetchone()[0]
+
+def ancestors(db,active):
+    # Follow the approved baseline of each comparison, skipping rejected runs.
+    ids=[]
+    while active and len(ids)<2:
+        row=db.execute('SELECT report FROM versions WHERE id=?',(active,)).fetchone()
+        if not row:break
+        parent=json.loads(row[0])['base']
+        if not 0<=parent<active:break
+        ids.append(parent)
+        active=parent
+    return ids
 
 def status(folder,source,action='status',args=None):
     with store(folder,source) as (db,c):
         if action=='save':
             if args['modeName'] not in MODES or type(args['threshold'])!=int or not 1<=args['threshold']<=10000:raise ValueError('schedule')
             c.update(mode=args['modeName'],count=args['threshold'])
-        elif action in ('accept','reject','rollback'):
+        elif action in ('accept','reject','rollback','restore','prune'):
             v=c['pending']
             if args.get('active')!=c['active'] or args.get('pending')!=v or args.get('confirmed') is not True:
                 raise ValueError('Refresh comparison')
-            if action=='rollback':
-                if v or c['previous'] is None or args.get('previous')!=c['previous']:raise ValueError('No rollback')
-                c.update(active=c['previous'],previous=c['active'])
+            if action=='prune':
+                n,last=db.execute('SELECT COUNT(*),MAX(id) FROM versions WHERE id>?',(c['active'],)).fetchone()
+                if not n or args.get('last')!=last or args.get('newer')!=n:
+                    raise ValueError('Refresh versions')
+                db.execute('DELETE FROM versions WHERE id>?',(c['active'],))
+                # Retain the sample watermark so a schedule cannot immediately recreate the deleted run.
+                c.update(serial=max(c.get('serial',0),last),pending=0,forward=[])
+            elif action in ('rollback','restore'):
+                history=ancestors(db,c['active'])
+                forward=c.get('forward',[])
+                target=args.get('target',args.get('previous'))
+                if v or type(target)!=int:raise ValueError('No rollback')
+                if action=='rollback':
+                    if target not in history:raise ValueError('No rollback')
+                    path=[c['active']]+history[:history.index(target)]
+                    c['forward']=list(reversed(path))+forward
+                else:
+                    if not forward or target!=forward[0]:raise ValueError('No restore')
+                    c['forward']=forward[1:]
+                c.update(active=target)
+                c['previous']=next(iter(ancestors(db,target)),None)
             else:
                 if not v:raise ValueError('No candidate')
                 if action=='accept':
                     if args.get('compared')!=v:raise ValueError('Compare first')
-                    c.update(previous=c['active'],active=v)
+                    c.update(previous=c['active'],active=v,forward=[])
                 c['pending']=0
         elif action!='status':raise ValueError('action')
         last=db.execute('SELECT id,created,report FROM versions ORDER BY id DESC LIMIT 1').fetchone()
         total=count(db)
-        return dict(**c,total=total,fresh=max(0,total-c['seen']),
+        history=ancestors(db,c['active'])
+        newer=db.execute('SELECT COUNT(*) FROM versions WHERE id>?',(c['active'],)).fetchone()[0]
+        return dict(**c,history=history,newer=newer,total=total,fresh=max(0,total-c['seen']),
                     opened=db.execute('SELECT COUNT(*) FROM samples WHERE finish IS NULL').fetchone()[0],
                     last=last[0] if last else 0,created=last[1] if last else None,report=json.loads(last[2]) if last else None)
