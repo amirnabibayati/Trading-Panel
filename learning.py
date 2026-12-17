@@ -144,7 +144,10 @@ def train(folder,source,automatic=False):
                 b=weights.setdefault(k,[0,0])
                 b[0]+=r['pnl']
                 b[1]+=1
-        report=dict(base=c['active'],fit=len(fit),test=len(test),cutoff=cutoff,
+        from management import summarize
+        outcomes=db.execute('SELECT data,pnl FROM samples WHERE finish IS NOT NULL AND pnl IS NOT NULL')
+        summary=summarize(((json.loads(raw),pnl) for raw,pnl in outcomes),source)
+        report=dict(management=summary,base=c['active'],fit=len(fit),test=len(test),cutoff=cutoff,
                     old=metrics(test,model(db,c['active'])),new=metrics(test,weights))
         v=max(c.get('serial',0),db.execute('SELECT IFNULL(MAX(id),0) FROM versions').fetchone()[0])+1
         db.execute('INSERT INTO versions VALUES(?,?,?,?)',

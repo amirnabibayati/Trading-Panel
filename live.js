@@ -312,8 +312,10 @@ async function bindMode(mode){
  selectedMode=mode;connected=false;focusId='';$('editor').replaceChildren()
  await command('bind',{mode})
 }
+let statePending=false,commandEpoch=0
 async function command(op,args={}){
  if(busy)return false
+ commandEpoch++
  busy=true;toggle()
  try{
   const result=await api(op,args)
@@ -348,21 +350,24 @@ async function quoteLoop(){
  try{await quickQuote()}finally{setTimeout(quoteLoop,window.quoteDelay||200)}
 }
 async function poll(){
- if(busy)return
- busy=true
+ if(busy||statePending)return
+ statePending=true
+ const epoch=commandEpoch
  try{
   const next=await api('state',{rendered:!!feed&&$('badge').textContent.includes(modeName(feed.mode))})
+  if(epoch!==commandEpoch)return
   if(!connected)status('')
   if(next.error)status(next.error)
   if(feed?.binding===next.binding&&feed.tickMs>next.tickMs)applyQuote(next,feed)
   feed=next;selectedMode=next.mode;connected=true;render()
  }catch(e){
+  if(epoch!==commandEpoch)return
   connected=false;status(e.message+' • تنظیمات ← پیشرفته')
   $('cards').lastSource=null
   $('cards').innerHTML='<article>اتصال قطع است؛ مسیر مدیریت قابل تأیید نیست.</article>'
   $('badge').textContent='قطع اتصال'
   $('price').textContent='—'
- }finally{busy=false;toggle()}
+ }finally{statePending=false;toggle()}
 }
 enter=async function(d){
  if(busy||!connected||!feed.enabled||performance.now()-last<2000)return

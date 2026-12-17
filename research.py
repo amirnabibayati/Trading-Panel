@@ -69,6 +69,9 @@ def infer(prompt,provider):
 
 def run(folder,task,provider,en,metrics):
     t=lambda fa,eng:eng if en else fa
+    if task=='management':
+        from management import analyze
+        return analyze(folder,metrics['memory'],metrics['version'],provider,en,metrics)
     rows=trades(json.loads((folder/'state.json').read_text('utf8')) if (folder/'state.json').exists() else {})
     if not rows:return t('هنوز گروه بسته‌شده‌ای ثبت نشده است.','No closed groups yet.')
     def line(s):

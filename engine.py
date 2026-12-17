@@ -29,6 +29,7 @@ def bind(mode):
     folder.mkdir(parents=True,exist_ok=True)
     file=folder/'state.json'
     records=json.loads(file.read_text('utf8')) if file.exists() else {}
+    globals().pop("projection_cache",None)
     selected=mode
     storage,statefile,db,base,symbol,bound=folder,file,records,a.equity,choices[0],key
 if m.account_info() and m.account_info().trade_mode==0:bind(0)

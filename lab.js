@@ -38,8 +38,8 @@
   const n=++seq,account=feed?.binding
   if(op==='labRun'){running=true;buttons();result.textContent=tr('در حال اجرا…','Running…')}
   try{
-   const s=await api(op,{task,profile:profile.value,quote:+quote.value,signal:+signal.value,provider:provider.value,ms:window.quoteRoundTrip})
-   if(n!==seq||account!==feed?.binding)return
+   const s=await api(op,{task,memory:$('learnSource')?.value,version:Number($('learnManagement')?.dataset.version),profile:profile.value,quote:+quote.value,signal:+signal.value,provider:provider.value,ms:window.quoteRoundTrip})
+   if(n!==seq||(op!=='labConfig'&&account!==feed?.binding))return
    if(op==='labConfig'||op==='labSave'){
     profile.value=s.profile;quote.value=s.quote;signal.value=s.signal;window.quoteDelay=s.quote;change()
     if(op==='labSave')result.textContent=tr('ذخیره شد','Saved')
@@ -55,6 +55,16 @@
  }
  $('labSave').onclick=()=>request('labSave')
  $('savePrefs').addEventListener('click',()=>{if(!$('aiSettings').hidden)request('labSave')})
+ box.addEventListener('click',event=>{
+  if(event.target.id!=='managementAI')return
+  if(provider.value==='off'){
+   result.textContent=tr('ابتدا موتور تحلیل عمیق را انتخاب کنید','Select a deep analysis provider first')
+   provider.focus()
+  }else if(!running){
+   request('labRun','management')
+   result.scrollIntoView({block:'nearest'})
+  }
+ })
  $('labDeep').onclick=()=>request('labRun',$('labTopic').value)
  box.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>request('labRun',b.dataset.task))
  change()

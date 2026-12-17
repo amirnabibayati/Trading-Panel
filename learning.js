@@ -23,6 +23,12 @@
   <p id="learnMsg" role="status"></p>
   <button type="button" id="learnCompare">${t('مقایسه نتایج','Compare results')}</button>
   <div id="learnReport"></div>
+  <details id="learnManagement" hidden>
+   <summary style="cursor:pointer;font-weight:bold;padding:10px 0">${t('گزارش مدیریت معامله پس از آموزش','Post-training management review')}</summary>
+   <div id="managementData" style="white-space:pre-line;line-height:1.9"></div>
+   <small>${t('تحلیل تکمیلی با موتور انتخابی پایین صفحه، فقط با کلیک شما. Codex آمار تجمیعی را آنلاین دریافت می‌کند.','Optional analysis uses the provider below on click only. Codex receives aggregates online.')}</small>
+   <button id="managementAI" type="button">${t('پیشنهاد هوش مصنوعی برای تنظیمات و موتور','AI settings and engine review')}</button>
+  </details>
   <div class="grid">
   <button type="button" id="learnAccept" hidden>${t('تأیید و فعال‌سازی','Approve and activate')}</button>
   <button type="button" id="learnReject" hidden>${t('حفظ مدل فعلی','Keep current')}</button>
@@ -69,6 +75,7 @@
   $('learnPrune').textContent=t('حذف نسخه‌های جدیدتر','Delete newer versions')+' ('+s.newer+')'
   $('learnAccept').hidden=$('learnReject').hidden=!s.pending||comparison!==s.pending
   for(const a of ['Accept','Reject','Rollback','Restore','Prune'])$('learn'+a).disabled=s.busy
+  management(s)
   const out=$('learnReport')
   out.replaceChildren()
   if(!s.last||comparison!==s.last)return
@@ -85,6 +92,36 @@
    row(t(f,e),fmt(r.old),fmt(r.new))
   }
   out.append(t('نتیجهٔ تاریخی است. مدل فقط برآورد نشان می‌دهد و سفارش را تغییر نمی‌دهد.','Historical evaluation. Models display estimates only and never alter orders.'))
+ }
+ function management(s){
+  const panel=$('learnManagement'),a=s.report?.management
+  panel.hidden=!a
+  $('managementAI').disabled=s.busy
+  if(!a){panel.dataset.version='';return}
+  if(panel.dataset.version===String(s.last))return
+  panel.dataset.version=s.last
+  const lines=['v'+s.last+' · '+t('همه نمونه‌های بسته تا زمان آموزش، میانگین دلار هر گروه','Closed samples at training · mean USD per group')]
+  const show=(key,fa,en)=>{
+   const r=a[key]
+   lines.push(t(fa,en)+'  ·  '+(r?'n='+r.n+'  |  '+r.mean+' USD':t('داده کافی نیست','Insufficient data')))
+  }
+  show('all','کل گروه‌ها','All groups')
+  show('stop4','حداقل یک استاپ اولیه ۴ دلاری','At least one initial $4 stop')
+  if(a.stop4)lines.push(t('از این گروه‌ها، تعداد دارای حداقل یک خروج با استاپ ','Of these, groups with any stop exit ')+(a.stop4andSL?.n||0)+' / '+a.stop4.n)
+  show('legs2','دو پوزیشن','Two legs')
+  show('legs3','سه پوزیشن','Three legs')
+  if(source==='journal'){
+   show('autoSL','تغییر خودکار استاپ','Automatic SL adjustment')
+   show('lock1','قفل خودکار یک دلار بر اونس','Automated $1/oz lock')
+   show('removed3','حذف خودکار هدف سوم','Automatic third TP removal')
+   lines.push(t('گروه‌های دارای سابقه خروج ثبت‌شده ','Groups with exit logs ')+(a.tracked?.n||0))
+  }else lines.push(t('شبیه‌سازی با حد ثابت، بدون تریل و کارمزد.','Fixed simulated exits without trailing or fees.'))
+  lines.push(t('گروه‌ها همپوشانی دارند. برای تشخیص تریل زودهنگام یا رسیدن به هدف بعد از استاپ، ثبت مسیر قیمت و بازپخش لازم است.','Cohorts overlap. Early trailing and post-stop target hits require price path capture and replay.'))
+  const names={stop4:t('استاپ ۴ دلاری','$4 stop'),autoSL:t('استاپ خودکار','auto SL'),lock1:t('قفل یک دلار','$1 lock'),removed3:t('حذف هدف سوم','TP3 removal')}
+  const weak=Object.keys(names).filter(k=>a[k]?.n>=10&&a[k].mean<0).map(k=>names[k])
+  lines.push(weak.length?t('برای آزمون بعدی، گروه‌های با میانگین منفی را با ریسک یکسان مقایسه کنید.','Next test: compare negative cohorts at equal risk.')+' '+weak.join(' · '):
+    t('شواهد کافی برای تغییر تنظیمات نداریم. ابتدا دو و سه پوزیشن را با ریسک یکسان آزمایش کنید.','Insufficient evidence to change settings. Compare two vs three legs at equal risk first.'))
+  $('managementData').textContent=lines.join('\n')
  }
  async function request(action='status'){
   if(loading||!feed?.binding||feed.binding!==account)return
