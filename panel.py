@@ -131,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
                     e.check(not briefing.busy and not reviewer.busy() and not lab.busy(),'Wait for analysis')
                     memories.flush()
                     reset(root,e,capture,archive,data.get('confirmation'))
+                    e.native_mode=False
+                    e.link=None
                     briefing.data={}
                     reviewer.__init__(root)
                     lab.pool.shutdown(wait=False)
@@ -146,7 +148,8 @@ class Handler(BaseHTTPRequestHandler):
                     import base64
                     ready=capture.state(e.bound)['pending']
                     return self.reply(json.dumps([base64.b64encode(capture.pending[1]).decode() if ready else None,None]).encode())
-                if op=='entry':capture.enter(e,data)
+                if op=='switchEngine':e.switch_engine(data['native'])
+                elif op=='entry':capture.enter(e,data)
                 elif op=='capture':
                     if data['target']=='single' and data['slot']==1:ensure_exit(e,data['id'])
                     capture.start(e,data)
@@ -237,7 +240,7 @@ while True:
     try:
         error=''
         capture.update(e)
-        if shown and e.bound and e.account()[1]:
+        if shown and e.bound and not e.native_mode and e.account()[1]:
             ps=e.live()
             pending=e.observe(e.db,ps,e.m,e.save)
             for p in ps.values():

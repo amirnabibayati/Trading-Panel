@@ -1,4 +1,7 @@
 from bridge import m
+import native_engine as native
+link=None
+native_mode=False
 from control import observe,levels,takeover,event
 from groups import numbers,key as journal_key
 import time, json, math, hashlib, secrets
@@ -19,7 +22,7 @@ storage=None
 db={}
 selected=0
 def bind(mode):
-    global bound,base,storage,statefile,db,selected,symbol
+    global bound,base,storage,statefile,db,selected,symbol,link,native_mode
     key=identity()
     a=m.account_info()
     check(mode==a.trade_mode,'ابتدا حساب متناظر را در متاتریدر فعال کنید')
@@ -29,6 +32,15 @@ def bind(mode):
     folder.mkdir(parents=True,exist_ok=True)
     file=folder/'state.json'
     records=json.loads(file.read_text('utf8')) if file.exists() else {}
+    config=folder/'native.json'
+    active=config.exists()
+    bridge=None
+    if active:
+        opts=json.loads(config.read_text('utf8'))
+        check(opts['symbol']==choices[0],'نماد موتور مستقل تغییر کرده است')
+        bridge=native.Link(m,a,choices[0])
+        bridge.offset=opts['start']
+    native_mode,link=active,bridge
     globals().pop("projection_cache",None)
     selected=mode
     storage,statefile,db,base,symbol,bound=folder,file,records,a.equity,choices[0],key
@@ -51,6 +63,34 @@ def live():
     ps=m.positions_get(symbol=symbol)
     check(ps is not None,'خطای دریافت پوزیشن‌ها')
     return {str(p.identifier):p for p in ps}
+def switch_engine(enabled):
+    global native_mode,link
+    a,_=account()
+    check(type(enabled)==bool and enabled!=native_mode,'موتور را بررسی کنید')
+    check(not live() and not any(not r.get('end') for r in db.values()),'ابتدا همه معاملات طلای حساب را تعیین تکلیف کنید')
+    config=storage/'native.json'
+    if enabled:
+        bridge=native.Link(m,a,symbol)
+        check(bridge.heartbeat(),'اکسپرت ABEngine روی چارت طلای همین حساب فعال نیست')
+        bridge.request(['ping'],account)
+        stream=bridge.folder/'events'
+        bridge.offset=stream.stat().st_size if stream.exists() else 0
+        tmp=config.with_suffix('.tmp')
+        tmp.write_text(json.dumps(dict(symbol=symbol,start=bridge.offset)),'utf8')
+        tmp.replace(config)
+        link=bridge
+    else:
+        check(not (link.folder/'command').exists() and native.clock()>=link.blocked,'ابتدا وضعیت دستور قبلی را بررسی کنید')
+        config.unlink()
+        link=None
+    native_mode=enabled
+
+def native_call(fields):
+    def guard():
+        check(native_mode and account()[1],'مجوز معامله در ترمینال غیرفعال است')
+    try:link.request(fields,guard)
+    finally:link.sync(db,save)
+
 def quote():
     t=m.symbol_info_tick(symbol)
     check(t and t.ask>=t.bid>0,'قیمت در دسترس نیست')
@@ -64,6 +104,7 @@ def risk(ps):
         total+=max(0,-r)
     return round(total,2)
 def send(req,dry=False,guard=None):
+    check(not native_mode,'مالک اجرا MQL5 است')
     check(account()[1],'مجوز معامله در ترمینال غیرفعال است')
     req.update(symbol=symbol,magic=magic)
     r=m.order_check(req)
@@ -111,6 +152,13 @@ def enter(data,dry=False):
     check(dry or time.monotonic()-last>2,'کلیک تکراری')
     a,enabled=account()
     ps=live()
+    if native_mode and not dry:
+        check(enabled,'مجوز معامله غیرفعال است')
+        tick=quote()
+        fields=native.entry_fields(data,tick.ask if data['d']==1 else tick.bid)
+        last=time.monotonic()
+        native_call(fields)
+        return
     budget=risk(ps)
     check(budget is not None,'پوزیشن بدون استاپ وجود دارد')
     legs=data['legs']
@@ -169,7 +217,7 @@ def enter(data,dry=False):
     return total
 def manage(p,r):
     plan=r['plan']
-    if not plan or r.get("manual"):return
+    if not plan or r.get('native') or r.get("manual"):return
     d=1 if r['buy'] else -1
     price=p.price_current
     sl,tp=p.sl,p.tp
@@ -219,9 +267,14 @@ def action(data):
         notes=data['notes']
         check(len(notes)==4 and all(isinstance(t,str) and len(t)<=450 for t in notes),'یادداشت نامعتبر')
         r['groupNotes']=notes;save();return
+    if native_mode:
+        link.sync(db,save)
+        native_call(native.action_fields(data,r,live()[key]))
+        return
     ps=live()
     pending=observe(db,ps,m,save)
     p=ps[key]
+    check(not r.get('native') and getattr(p,'magic',0)!=521610,'مالک اجرا MQL5 است')
     op=data['op']
     if op in ('close','be','edit'):
         takeover(db,r)
@@ -254,6 +307,11 @@ def snapshot():
     a,enabled=account()
     tick=quote()
     ps=live()
+    online=False
+    if native_mode:
+        link.sync(db,save)
+        online=bool(link.heartbeat())
+        enabled=enabled and online
     for p in ps.values():attach(p)
     pending=observe(db,ps,m,save)
     out=[]
@@ -270,4 +328,4 @@ def snapshot():
                 r.update(exitReason=reason,endMs=getattr(deals[-1],'time_msc',0),end=deals[-1].time,current=deals[-1].price,pnl=round(sum(x.profit+x.commission+x.swap+x.fee for x in deals),2))
                 save()
             out.append(r)
-    return dict(mode=selected,symbol=symbol,broker=a.company,balance=a.balance,enabled=enabled,tickMs=tick.time_msc,ask=tick.ask,bid=tick.bid,spread=round(tick.ask-tick.bid,2),rows=out,risk=risk(ps),floating=a.profit,net=round(a.equity-base,2))
+    return dict(nativeMode=native_mode,nativeOnline=online,mode=selected,symbol=symbol,broker=a.company,balance=a.balance,enabled=enabled,tickMs=tick.time_msc,ask=tick.ask,bid=tick.bid,spread=round(tick.ask-tick.bid,2),rows=out,risk=risk(ps),floating=a.profit,net=round(a.equity-base,2))

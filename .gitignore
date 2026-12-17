@@ -31,3 +31,4 @@ calendar-cache.js
 .env*
 *.bundle
 performance.json
+*.ex5

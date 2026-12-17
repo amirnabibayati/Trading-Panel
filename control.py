@@ -27,6 +27,7 @@ def observe(db,ps,mt,save):
         p=ps.get(k)
         old=r.get('expected',[r['sl'],r['tp'],r['lot']])
         if p:
+            if r.get('native'):continue
             new=levels(p)
             if new!=old:
                 takeover(db,r)
@@ -47,7 +48,7 @@ def observe(db,ps,mt,save):
             continue
         reason={mt.DEAL_REASON_SL:'SL',mt.DEAL_REASON_TP:'TP'}.get(last.reason,'External close')
         final=[getattr(last,'sl',old[0]),getattr(last,'tp',old[1]),0]
-        if reason=='External close' or final[:2]!=old[:2] or last.volume+1e-7<old[2]:
+        if not r.get('native') and (reason=='External close' or final[:2]!=old[:2] or last.volume+1e-7<old[2]):
             takeover(db,r)
         event(r,reason,old,final,last.time)
         r['exitObserved']=True

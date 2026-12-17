@@ -312,6 +312,15 @@ async function bindMode(mode){
  selectedMode=mode;connected=false;focusId='';$('editor').replaceChildren()
  await command('bind',{mode})
 }
+$('management').querySelector('article').insertAdjacentHTML('afterend',`<article><h3>MT5 · MQL5</h3>
+ <p id="nativeStatus" dir="auto"></p>
+ <small id="nativeHelp"></small><button type="button" id="nativeSwitch" disabled></button></article>`)
+$('nativeSwitch').onclick=async()=>{
+ if(!feed||busy||!connected||feed.rows.some(r=>!r.end))return
+ const native=!feed.nativeMode
+ const ok=await command('switchEngine',{native})
+ if(!ok)$('nativeHelp').textContent=document.documentElement.lang==='en'?'Check ABEngine and Algo Trading on the matching chart':'اتصال ABEngine و مجوز معامله روی چارت همان نماد را بررسی کنید'
+}
 let statePending=false,commandEpoch=0
 async function command(op,args={}){
  if(busy)return false
@@ -506,7 +515,14 @@ render=function(){
   }
  }
  const s=feed,active=s.rows.filter(r=>!r.end)
- $('badge').textContent=(s.enabled?'● ':'غیرفعال · ')+modeName(s.mode)
+ $('badge').textContent=(s.enabled?'● ':'غیرفعال · ')+modeName(s.mode)+(s.nativeMode?' · MQL5':'')
+ if($('nativeSwitch')){
+  const en=document.documentElement.lang==='en'
+  $('nativeSwitch').textContent=s.nativeMode?(en?'Switch to Python':'انتقال به پایتون'):(en?'Connect MQL5 engine':'اتصال موتور مستقل MQL5')
+  $('nativeSwitch').disabled=active.length>0
+  $('nativeHelp').textContent=en?'Switch only while flat. Attach ABEngine on the same gold chart. Keep MT5 running. Manage external positions in MT5.':'تغییر موتور فقط بدون پوزیشن باز طلا. ABEngine را به چارت همان نماد وصل کنید و MT5 را باز نگه دارید. معاملات خارج از پنل را در MT5 مدیریت کنید.'
+  $('nativeStatus').textContent=s.nativeMode?(s.nativeOnline?'MQL5 ● '+(en?'Connected':'متصل'):'MQL5 ⚠ '+(en?'Disconnected. Check MT5':'اتصال قطع است، متاتریدر را بررسی کنید')):'Python · '+(en?'Panel must stay open':'پنل باید باز بماند')
+ }
  $('badge').className=s.mode===2?'real':'demo'
  $('accType').textContent=modeName(s.mode)
  $('balance').textContent=units(s.balance)
